@@ -244,6 +244,11 @@ uncals → inspect → exoTEDRF Stages 1-3 → Stage 4 lightcurves
   white refit → channels.
 - **`optimize.py`** — wraps the exoTEDRF coordinate-descent optimizer as
   a frozen, replayable rule generator (SHA-256 `config_hash` per run).
+- **`soss.py`** — Patchwork II (G395H + NIRISS/SOSS): the DRAFT frozen
+  SOSS config (`PATCHWORK_SOSS_CONFIG`, v0.x, so no survey products yet),
+  order 1 only for every target, and the per-subarray background model
+  (SUBSTRIP256 / SUBSTRIP96). Its docstring lists the open items before 1.0.
+  Not wired into `run_reduction` or discovery yet.
 
 ### exoTEDRF environment — the hard constraints
 
@@ -325,6 +330,7 @@ and never mix old and new products in one analysis.
 | `PATCHWORK_FIT_VERSION` | 1.7 | `juliet.py` |
 | `PATCHWORK_CONTAM_VERSION` | 1.1 | `contamination.py` |
 | `PATCHWORK_OPTIMIZER_VERSION` | 1.0 | `optimize.py` |
+| `PATCHWORK_SOSS_CONFIG_VERSION` | 0.1 (draft, Patchwork II) | `soss.py` |
 | `DEFAULT_RESOLUTION` | 100 | `lightcurves.py` |
 | `CRDS_CONTEXT` | `jwst_1322.pmap` | `exotedrf.py` |
 
