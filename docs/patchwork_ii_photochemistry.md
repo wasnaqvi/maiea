@@ -147,6 +147,20 @@ Cost, from the 2026-12-19 pilot (GJ 1214 b, K2-18 b):
 - the PLATON fits take ~1 s per model on an H100 after the first JIT
   compile.
 
+Models still short of steady state at the cap are saved with
+`converged = False` and left out of the photochemistry family. To rerun
+only those, with a longer cap:
+
+```bash
+cd ~/scratch && SLUGS=TOI_451_c,HIP_9618_b EXTRA="--redo-unconverged --max-seconds 14400" \
+    sbatch --export=ALL --array=0-1 --cpus-per-task=10 --time=05:00:00 \
+    ~/aster/maiea/scripts/platon/photochem_grid.sbatch
+```
+
+A rerun updates `grid.json`; it does not replace it. Then rerun
+`photochem_spectra.sbatch` for the same planets. It refits a planet whose
+models are newer than its `fits.json`.
+
 Copy back as one tarball and plot on the Mac:
 
 ```bash

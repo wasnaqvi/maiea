@@ -319,27 +319,41 @@ def run_model(pl, point, out, force=False, max_seconds=MAX_SECONDS):
 
 
 def _worker(args):
-    row, point, out, force = args
+    row, point, out, force, max_seconds = args
     try:
-        return run_model(Planet(row), point, out, force)
+        return run_model(Planet(row), point, out, force, max_seconds)
     except Exception as exc:  # keep the grid going; the failure is recorded
         return dict(id=point["id"], status=f"error: {exc!r}")
 
 
-def run_planet(row, points, out, workers, force):
+def unconverged(slug, out):
+    """Grid ids of a planet's saved models that did not reach steady state."""
+    ids = []
+    for f in sorted((Path(out) / slug).glob("Z*.npz")):
+        with np.load(f) as z:
+            if not bool(z["converged"]):
+                ids.append(f.stem)
+    return ids
+
+
+def run_planet(row, points, out, workers, force, max_seconds=MAX_SECONDS):
     import multiprocessing as mp
     pl = Planet(row)
-    jobs = [(row, p, str(out), force) for p in points]
+    jobs = [(row, p, str(out), force, max_seconds) for p in points]
     if workers > 1:
         with mp.get_context("spawn").Pool(workers) as pool:
             results = pool.map(_worker, jobs, chunksize=1)
     else:
         results = [_worker(j) for j in jobs]
-    rec = dict(planet=pl.name, slug=pl.slug, Teq=pl.Teq, g=pl.g, grid=points,
-               results=results, network=str(network_files(out)[0]),
+    d = Path(out) / pl.slug
+    # a partial run (--only, --redo-unconverged) updates the record, not replaces it
+    old = json.loads((d / "grid.json").read_text()) if (d / "grid.json").exists() else {}
+    grid = {p["id"]: p for p in old.get("grid", [])} | {p["id"]: p for p in points}
+    res = {r["id"]: r for r in old.get("results", [])} | {r["id"]: r for r in results}
+    rec = dict(planet=pl.name, slug=pl.slug, Teq=pl.Teq, g=pl.g, grid=list(grid.values()),
+               results=list(res.values()), network=str(network_files(out)[0]),
                stellar=json.loads((Path(out) / "stellar" / f"{pl.slug}.json").read_text())
                if (Path(out) / "stellar" / f"{pl.slug}.json").exists() else None)
-    d = Path(out) / pl.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "grid.json").write_text(json.dumps(rec, indent=1))
     for r in results:
@@ -370,6 +384,10 @@ def main():
     ap.add_argument("--only", default=None, help="comma list of model ids to run")
     ap.add_argument("--workers", type=int, default=int(os.environ.get("SLURM_CPUS_PER_TASK", 1)))
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--max-seconds", type=float, default=MAX_SECONDS,
+                    help="wall-clock cap per model; past it the model is saved unconverged")
+    ap.add_argument("--redo-unconverged", action="store_true",
+                    help="rerun only the saved models that did not converge (with --max-seconds)")
     args = ap.parse_args()
 
     params = read_params(args.params)
@@ -398,7 +416,14 @@ def main():
         prepare([Planet(params[s]) for s in slugs], args.out)
         return
     for s in slugs:
-        run_planet(params[s], points, args.out, args.workers, args.force)
+        pts, force = points, args.force
+        if args.redo_unconverged:
+            redo = set(unconverged(s, args.out))
+            pts, force = [p for p in points if p["id"] in redo], True
+            if not pts:
+                print(f"{s}: every saved model converged")
+                continue
+        run_planet(params[s], pts, args.out, args.workers, force, args.max_seconds)
 
 
 if __name__ == "__main__":

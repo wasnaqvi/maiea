@@ -121,3 +121,39 @@ def test_unconverged_models_do_not_count_as_photochemistry():
     assert c["per_logZ"]["+2.0"]["diseq"] is None
     # its equilibrium abundances still count
     assert c["best"]["eq"]["model"] == "b"
+
+
+ROW = dict(pl_name="GJ 1214 b", rp_rearth="2.74", mp_mearth="8.17", rstar_rsun="0.215",
+           teff_k="3250", a_au="0.0149")
+
+
+def _save(d, mid, converged):
+    np.savez(d / f"{mid}.npz", converged=converged)
+
+
+def test_unconverged_lists_only_models_short_of_steady_state(tmp_path):
+    d = tmp_path / "GJ_1214_b"
+    d.mkdir()
+    _save(d, "Z+0.0_K7.0_T100", True)
+    _save(d, "Z+1.0_K7.0_T100", False)
+    _save(d, "Z+2.0_K9.0_T100_noUV", False)
+    assert pg.unconverged("GJ_1214_b", tmp_path) == ["Z+1.0_K7.0_T100", "Z+2.0_K9.0_T100_noUV"]
+    assert pg.unconverged("TOI_270_d", tmp_path) == []
+
+
+def test_partial_run_updates_grid_record_instead_of_replacing_it(tmp_path):
+    import json
+    d = tmp_path / "GJ_1214_b"
+    d.mkdir()
+    points = pg.grid_points(pg.LOGZ_GRID, pg.LOGKZZ_GRID, pg.TINT_GRID, pg.LOGKZZ_NO_UV)
+    a, b = points[0], points[1]
+    (d / "grid.json").write_text(json.dumps(dict(
+        grid=[a, b], results=[dict(id=a["id"], status="converged"),
+                              dict(id=b["id"], status="time limit")])))
+    _save(d, b["id"], False)
+    # b's file exists and force is off, so nothing runs: Photochem is not needed
+    pg.run_planet(ROW, [b], tmp_path, workers=1, force=False)
+    rec = json.loads((d / "grid.json").read_text())
+    assert {p["id"] for p in rec["grid"]} == {a["id"], b["id"]}
+    status = {r["id"]: r["status"] for r in rec["results"]}
+    assert status == {a["id"]: "converged", b["id"]: "exists"}
