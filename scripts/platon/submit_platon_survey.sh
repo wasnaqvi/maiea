@@ -9,9 +9,18 @@
 #   ROOT   Patchwork outputs (default ~/scratch/patchwork)
 #   HOLD   space-separated slugs to skip (default: the two that fail
 #          verify_fits as of 2026-11-25 -- TOI_125_c, TOI_561_b)
-#   MODES  default flat,eq,free;  GASES  free-mode gas list
+#   MODES  default flat,eq,free; add free-noCH4 etc. for detection tests,
+#          clr for the centred-log-ratio background-gas retrieval
+#   GASES  free-mode gas list
 #   FORCE=1 rerun planets whose results exist (passes --force)
 #   REPO   code tree to run (default ~/aster/maiea)
+#   TIME   walltime per planet job (default 03:00:00)
+#   EXTRA  extra driver arguments, e.g. "--n-eff 2000"
+#   SUFFIX output-directory suffix that EXTRA adds, for the skip check:
+#          "--clouds patchy" -> _patchy, "--clouds mie --mie-species Na2S"
+#          -> _mieNa2S, "--filler N2" -> _bgN2, "--extra soss=..." -> _soss,
+#          "--tag x" -> _x (in that order; see retrieve_patchwork.py main).
+#          Without it a planet whose plain <mode>/ exists is skipped.
 #
 # One H100 job per planet, models run in sequence. Skips a planet with a
 # live platon_<slug> job (two jobs must never write one output directory)
@@ -49,13 +58,14 @@ for dir in "$ROOT"/*/; do
     fi
     todo=""
     for m in ${MODES//,/ }; do
-        [[ -f "$OUT/$slug/$m/result.pkl" && -z "${FORCE:-}" ]] || todo+="$m,"
+        d="${m/free-no/free_no}${SUFFIX:-}"   # free-noCH4 writes free_noCH4/
+        [[ -f "$OUT/$slug/$d/result.pkl" && -z "${FORCE:-}" ]] || todo+="$m,"
     done
     todo="${todo%,}"
     if [[ -z "$todo" ]]; then
         echo "done     $slug"; continue
     fi
-    extra=""; [[ -n "${FORCE:-}" ]] && extra="--force"
+    extra="${EXTRA:-}"; [[ -n "${FORCE:-}" ]] && extra="$extra --force"
     echo "submit   $slug  modes=$todo"
     n=$((n + 1))
     if (( SUBMIT )); then
@@ -64,7 +74,7 @@ for dir in "$ROOT"/*/; do
         env -i HOME="$HOME" USER="$USER" SLUG="$slug" MODES="$todo" \
             GASES="$GASES" EXTRA="$extra" REPO="$REPO" \
             bash -lc "cd '$OUT/logs' && sbatch --export=ALL \
-            --job-name=platon_$slug \
+            --job-name=platon_$slug --time=${TIME:-03:00:00} --exclude=fc10512 \
             '$REPO/scripts/platon/retrieve_patchwork.sbatch'"
     fi
 done

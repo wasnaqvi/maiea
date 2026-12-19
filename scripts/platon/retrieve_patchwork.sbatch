@@ -7,6 +7,10 @@
 # (MODES/GASES contain commas, so pass them in the environment with
 # --export=ALL, never as --export=VAR=a,b.)
 # ~5-10 min per model on one H100 (L 98-59 d, 2026-11-25).
+# MODES may include free-no<GAS> (e.g. free-noCH4) for detection tests,
+# and clr (centred-log-ratio priors, N2 and H2-He as background candidates).
+# Clouds, filler gas and extra spectra go in EXTRA: "--clouds patchy",
+# "--clouds mie --mie-species Na2S", "--filler N2", "--extra soss=<csv>".
 # Optional: MODE (a single model), GASES (free mode), EXTRA="--haze --force",
 # REPO (code tree to run; default ~/aster/maiea).
 # Submit with no venv active.
@@ -34,10 +38,21 @@ if ! ~/bin/platon-python -c "import sys, jax; sys.exit(jax.default_backend() != 
     exit 3
 fi
 status=0
+# A mode "free-no<GAS>" is the free retrieval without <GAS> (output
+# free_no<GAS>): its evidence against "free" is that gas's detection test.
 for mode in ${MODES//,/ }; do
     echo "=== $SLUG $mode $(date -Is)"
+    gases="$GASES"; tag=""; m="$mode"
+    if [[ "$mode" == free-no* ]]; then
+        drop="${mode#free-no}"; m="free"; tag="no$drop"
+        gases=$(tr ',' '\n' <<<"$GASES" | grep -vx "$drop" | paste -sd, -)
+        if [[ "$gases" == "$GASES" ]]; then
+            echo "$drop is not in GASES=$GASES" >&2; status=1; continue
+        fi
+    fi
     # shellcheck disable=SC2086
     ~/bin/platon-python "$REPO/scripts/platon/retrieve_patchwork.py" \
-        "$SLUG" --mode "$mode" --gases "$GASES" ${EXTRA:-} || status=1
+        "$SLUG" --mode "$m" --gases "$gases" ${tag:+--tag "$tag"} ${EXTRA:-} \
+        || status=1
 done
 exit $status

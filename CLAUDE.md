@@ -703,8 +703,9 @@ bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit   # every pla
 - Outputs in `~/scratch/platon/<slug>/<mode>/`: `result.pkl`,
   `summary.json` (median ± 1σ, priors, offset and error excess in ppm,
   μ at 1 mbar from 300 posterior draws, best-fit χ², ln evidence),
-  `posterior.npz`, `models.npz`, and PLATON's `spectrum_transit.png`,
-  `corner.png`, `contrib_contrib_func.png`. Scratch is purged — copy off.
+  `posterior.npz`, `models.npz`, and PLATON's plots as `spectrum.pdf`,
+  `corner.pdf`, `contrib.pdf` (runs before 2026-11-25 evening have PLATON's
+  PNGs instead). Scratch is purged — copy off.
 - Refuses to overwrite `result.pkl`; `--force` reruns the sampler,
   `--post-only` rebuilds the outputs from the saved result in seconds.
   `--n-eff` lowers nautilus's stopping point: a near-featureless spectrum
@@ -714,9 +715,86 @@ bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit   # every pla
   the Mac) writes `platon_survey_table.{csv,md}` — ln B of eq and free
   against flat with the Benneke & Seager (2013) σ, logZ, C/O, μ, offset,
   error excess, and flags for prior-shaped parameters — plus
-  `platon_spectra_atlas`, `platon_posteriors` and `platon_mu_teq`
-  (PDF/PNG/SVG, house style via the local `exoplot.py` copy).
+  `platon_spectra_atlas`, `platon_posteriors`, `platon_mu_teq` and
+  `platon_abundances` (PDF only, house style via the local `exoplot.py`
+  copy).
   `write_priors.py` backfills prior ranges into older summaries.
+- `plot_platon_population.py <root> -o <out>` (Mac, needs `ln_like_max`
+  from `write_priors.py`): `platon_detection_teq` (ln B of eq and free vs
+  flat, σ on the right axis; ΔBIC of eq — the free model's ΔBIC is
+  dominated by its parameter penalty, so it stays in the table),
+  `platon_trend_grid` (Dang et al. 2025 style: retrieved quantity × system
+  parameter, Pearson r over posterior draws, background shaded by |r|,
+  grey linear fit except for the limit-dominated CH4 row), and
+  `platon_{trend,setup,evidence,abundance}_table` as CSV/Markdown/LaTeX.
+  Statistics use the 18-planet sample (R_p ≥ 1.75 R_E). T_eq and T★ are
+  correlated in this sample (the cool planets orbit M dwarfs), so a trend
+  with one is also a trend with the other.
+- `plot_platon_stack.py <root> -o <out>`: the Sing-style stack of
+  `scripts/patchwork/plot_sing_stack_v2.py` with each planet's
+  equilibrium-retrieval median model overlaid; NRS2 data shifted by that
+  retrieval's offset.
+- `plot_platon_planets.py <root> --literature ~/Patchwork_v17_products/literature_spectra`:
+  one PDF per planet (`planet_figures/<slug>.pdf`, all in `platon_planets.pdf`):
+  (a) spectrum + equilibrium retrieval + flat model + the published G395H
+  spectrum where deposited (aligned per detector: a shape comparison);
+  (b) posterior of the free run's most significant gas, ranked by a
+  Savage–Dickey ln B (absence = log X at the −12 floor; density in the
+  lowest dex, counted in effective samples, so ln B ≳ 4–5 is a lower
+  limit). Uses `free_9gas` (H2O CO CH4 CO2 OCS NH3 C2H2 SO2 H2S; submitted
+  with `MODES=free GASES=... EXTRA="--tag 9gas --n-eff 2000" FORCE=1`)
+  when present, else `free`. Also `platon_molecule_significance.{csv,md}`.
+- `collect_platon_survey.load()` treats `free_9gas`, where present, as THE
+  free run for every table and figure (the seven-gas run stays as
+  `free_7gas`); the abundance figure shows all nine gases. All figures are
+  built at printed AAS size (7.1 in full width, 3.5 in single column).
+  Equilibrium `models.npz` carry 2σ bands (`band_p2/p97`) since 2026-11-25.
+- `scripts/patchwork/plot_sing_stack_v2.py --align` now shifts NRS2 by the
+  offset fitted on the **continuum only**: fitted over the whole spectrum,
+  the CH4 band (wholly on NRS1) leaked ~1 H_eq into the offset for
+  LTT 3780 c and K2-18 b and made their CH4 read as scatter.
+- Paper figures always follow the figures4astro skill (exoplot.py house
+  style, base font ≥ 10.5 pt, no captions in the figure) and are written
+  as **PDF only** (`FORMATS` in `collect_platon_survey.py`); PNG/SVG only
+  when asked. Upper limits are never arrows: where planets are categories
+  (abundances, posteriors) the posterior is a violin — bounded in the
+  species colour, a 95% upper limit pale, unconstrained grey — and in the
+  trend grid a limit is a translucent bar from the axis floor to the 95%
+  value with a cap; unconstrained posteriors are not drawn there. Violins
+  on a continuous x axis with clustered planets (μ vs T_eq, the trend grid)
+  became unreadable and were replaced by points or 68/95% interval bars.
+- **Background gas and cloud options** in `retrieve_patchwork.py`:
+  - PLATON's filler `H2-He` has molar mass **2.300 amu** (He/H2 = 0.167),
+    measured from our posteriors. Its CIA is built from an 85/15 mix.
+  - `--mode clr`: centred-log-ratio priors. `--bg-gases` (default
+    `N2,H2-He`) compete as the background. The summary's
+    `background.p_dominant` gives each gas's probability of dominating.
+  - `--mode free --filler N2|H2O|CO2`: change the filler gas.
+  - `--clouds patchy` (fits `cloud_fraction`).
+  - `--clouds mie` with `--mie-species`: either an LX-MIE name, which is
+    patched into `TransitDepthCalculator.compute_depths` (re-check after
+    any PLATON upgrade), or `n=..,logk=..`. A named KCl/ZnS/Na2S/MnS/Cr/
+    H2O_s run also writes `summary["am01"]` (f_sed, K_zz,
+    `q_over_available`).
+  - `--extra soss=<csv>`: another spectrum, with its own `offset_soss`.
+  - Output directory: mode + `_patchy`/`_mie<sp>` + `_bg<filler>` +
+    `_<extras>` + `_haze` + `_<tag>`. Pass the submitter the matching
+    `SUFFIX`, or it skips planets whose plain `<mode>/` exists.
+  - PLATON has CIA only for H2–H2 and H2–He, so N2/H2O/CO2 backgrounds
+    have no continuum of their own (steam-world μ biased high).
+- **Clouds or μ**: see `docs/patchwork_ii_muting.md`.
+  - `cloud_physics.py`: pure numpy. Ackerman & Marley clouds, Mie,
+    Morley+2012 condensation curves, Guillot T–P.
+  - `muting_diagnosis.py <root> -o <root>/muting [--fingerprints <dir>]`:
+    Mac, a few minutes. B_μ = posterior/prior odds of μ ≥ 3.8, the deck
+    an H2-rich envelope needs, condensate reach with the 1×/10×/56× solar
+    ladder, and the scale-or-clip and per-segment (chromatic) template
+    tests.
+  - `muting_fingerprints.py --all`: Fir, a CPU sbatch is enough. Writes
+    mechanisms matched to the same G395H amplitude over 0.6–5.2 µm, and
+    the clear template on each planet's channels.
+  - `plot_muting.py`: the figures.
+  - Tests: `tests/scripts/test_cloud_physics.py`.
 - logZ's upper prior (3, i.e. 1000× solar) is PLATON's grid limit: a
   posterior piled there is a lower bound, not a measurement. C/O is
   unconstrained by G395H alone for every Patchwork planet.
