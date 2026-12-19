@@ -233,8 +233,8 @@ def population(planets, out):
     for z, c, dx in zip(SNR_LOGZ, SNR_COLORS, (-0.2, 0.0, 0.2)):
         snr = []
         for p in planets:
-            mid = f"Z{z:+.1f}_K9.0_T100"
-            f = p["models"].get(mid, {}).get("diseq", {})
+            m = p["models"].get(f"Z{z:+.1f}_K9.0_T100", {})
+            f = m.get("diseq", {}) if m.get("params", {}).get("converged", True) else {}
             snr.append(f.get("so2_clear", {}).get("snr_channels", np.nan))
         a2.plot(x + dx, snr, "D", ms=5.5, color=c, mec="k", mew=0.5,
                 label=rf"${10 ** z:.0f}\times$ solar")
@@ -275,7 +275,7 @@ def table(planets, out):
         fav_d = [k for k, v in per.items() if v["delta_bic"] is not None and v["delta_bic"] < -6]
         so2 = [f["diseq"].get("so2_clear", {}).get("snr_channels", np.nan)
                for f in p["models"].values() if "diseq" in f and f["params"]["uv"]
-               and f["params"]["logZ"] <= 2.0 + 1e-6]
+               and f["params"].get("converged", True) and f["params"]["logZ"] <= 2.0 + 1e-6]
         ph = c.get("photolysis", {})
         rows.append({
             "planet": p["planet"], "Teq_K": f"{p['Teq']:.0f}", "n": p["n_data"],
