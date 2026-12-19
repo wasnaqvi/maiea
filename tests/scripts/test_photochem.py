@@ -111,3 +111,13 @@ def test_bic_comparison_counts_the_deck_and_the_kzz_axis():
     assert c["per_logZ"]["+0.0"]["delta_bic"] == pytest.approx(20 + math.log(n))
     # photolysis on vs off at the UV-off Kzz
     assert c["photolysis"]["delta_bic"] == pytest.approx(-5.0)
+
+
+def test_unconverged_models_do_not_count_as_photochemistry():
+    fits = _fits()
+    fits["b"]["params"]["converged"] = False
+    c = ps.compare(fits, 51, [0.0, 2.0])
+    assert c["best"]["diseq"]["model"] == "a"
+    assert c["per_logZ"]["+2.0"]["diseq"] is None
+    # its equilibrium abundances still count
+    assert c["best"]["eq"]["model"] == "b"

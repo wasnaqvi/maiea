@@ -219,8 +219,11 @@ def family_best(fits, n, which, filt=lambda m: True, clear_only=False):
 
 def compare(fits, n, logZs):
     """Family comparisons: overall, clear only, per metallicity, and
-    photolysis on vs off at the UV-off K_zz."""
-    uv = lambda p: p["uv"]
+    photolysis on vs off at the UV-off K_zz. Only models that reached steady
+    state count as photochemistry; their equilibrium abundances, which do
+    not depend on convergence, all count."""
+    ok = lambda p: p.get("converged", True)
+    uv = lambda p: p["uv"] and ok(p)
     out = {}
     for label, clear in (("best", False), ("clear", True)):
         e = family_best(fits, n, "eq", clear_only=clear)
@@ -238,7 +241,7 @@ def compare(fits, n, logZs):
     if noUV:
         kzz = noUV[0]["params"]["logKzz"]
         on = family_best(fits, n, "diseq", lambda p: p["uv"] and abs(p["logKzz"] - kzz) < 1e-6)
-        off = family_best(fits, n, "diseq", lambda p: not p["uv"])
+        off = family_best(fits, n, "diseq", lambda p: not p["uv"] and ok(p))
         out["photolysis"] = dict(logKzz=kzz, uv_on=on, uv_off=off,
                                  delta_bic=(on["bic"] - off["bic"]) if on and off else None)
     return out

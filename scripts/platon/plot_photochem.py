@@ -58,6 +58,7 @@ def color(sp):
 
 
 def load_planets(root, slugs=None):
+    from photochem_spectra import compare  # the current comparison rule, not the stored one
     out = []
     for f in sorted(Path(root).glob("*/fits.json")):
         if slugs and f.parent.name not in slugs:
@@ -67,6 +68,8 @@ def load_planets(root, slugs=None):
         fits["Teq"] = grid["Teq"]
         fits["stellar"] = grid.get("stellar")
         fits["dir"] = f.parent
+        logZs = sorted({m["params"]["logZ"] for m in fits["models"].values()})
+        fits["comparison"] = compare(fits["models"], fits["n_data"], logZs)
         out.append(fits)
     return sorted(out, key=lambda p: p["Teq"])
 
@@ -80,9 +83,10 @@ def k_of(fit, base):
 
 
 def best_at(planet, logZ):
-    """Lowest-chi^2 photochemical (UV on) model at this metallicity."""
+    """Lowest-chi^2 photochemical (UV on, converged) model at this metallicity."""
     cands = [(m, f) for m, f in planet["models"].items()
              if abs(f["params"]["logZ"] - logZ) < 1e-6 and f["params"]["uv"]
+             and f["params"].get("converged", True)
              and "diseq" in f and "eq" in f]
     return min(cands, key=lambda mf: mf[1]["diseq"]["chi2"]) if cands else (None, None)
 
@@ -251,10 +255,15 @@ def population(planets, out):
     return xp.finalize(fig, str(out / "photochem_population"), formats=FORMATS, close=False), fig
 
 
-def fmt_model(m):
+def fmt_model(m, eq=False):
+    """Grid id as text; for equilibrium only logZ and T_int matter (the
+    profile does not depend on K_zz or the UV)."""
     if not m:
         return ""
-    return m["model"].replace("_", " ") + ("" if m["deck"] == "clear" else f" deck {m['deck']}")
+    parts = m["model"].split("_")
+    if eq:
+        parts = [x for x in parts if not x.startswith("K") and x != "noUV"]
+    return " ".join(parts) + ("" if m["deck"] == "clear" else f" deck {m['deck']}")
 
 
 def table(planets, out):
@@ -270,7 +279,7 @@ def table(planets, out):
         ph = c.get("photolysis", {})
         rows.append({
             "planet": p["planet"], "Teq_K": f"{p['Teq']:.0f}", "n": p["n_data"],
-            "best_eq": fmt_model(c["best"]["eq"]),
+            "best_eq": fmt_model(c["best"]["eq"], eq=True),
             "chi2_eq": f"{c['best']['eq']['chi2']:.1f}",
             "best_photochem": fmt_model(c["best"]["diseq"]),
             "chi2_photochem": f"{c['best']['diseq']['chi2']:.1f}",

@@ -96,7 +96,13 @@ spectrum is fitted to the data:
 BIC = χ² + k ln n, with k = 4 for equilibrium (R_p, offset, log Z, T_int)
 and 5 for photochemistry (+ K_zz); a deck adds 1, as in Alderson et al.
 ΔBIC = BIC(photochem) − BIC(eq): below −6 favours photochemistry, above
-+6 equilibrium. For each photochemical model it also reports the SO2 band
++6 equilibrium. Only models that reached steady state within the 30-min
+cap count as photochemistry; their equilibrium abundances do not depend
+on convergence and all count. `plot_photochem.py` recomputes the
+comparison under this rule, so older `fits.json` files need no rerun.
+When equilibrium and photochemistry fit equally well, ΔBIC ≈ +ln n
+(≈ +3.9 for 50 channels), the penalty for K_zz alone.
+For each photochemical model it also reports the SO2 band
 (depth with minus without SO2 opacity): its peak in ppm and its S/N on
 the planet's channels. In a clear atmosphere this S/N is the most SO2
 photochemistry could show on that planet: an SO2 shoreline in units of
