@@ -187,3 +187,22 @@ def test_chromatic_scaling_separates_mu_from_blue_muting():
     assert u["chromatic_dchi2"] < 12          # chi2 with 2 dof: consistent
     assert b["chromatic_dchi2"] > 50
     assert b["scale_b_segments"][1] == pytest.approx(0.08, abs=0.03)
+
+
+def test_condensate_only_hypothesis_moves_flat_spectra_to_high_mu():
+    """A flat-spectrum posterior (low Z with a high deck, or high Z with any
+    deck): forbidding decks above the condensate reach removes the H2-rich
+    arm, so B_mu rises and B_cond < 1; no restriction gives B_cond = 1."""
+    md = pytest.importorskip("muting_diagnosis")
+    rng = np.random.default_rng(0)
+    n = 20000
+    arm = rng.random(n) < 0.5
+    lz = np.where(arm, rng.uniform(-1, 1.5, n), rng.uniform(2.0, 3.0, n))
+    lp = np.where(arm, rng.uniform(-1, 1, n), rng.uniform(-1, 8, n))   # log10 Pa
+    p_high = lambda z: (np.asarray(z) >= 1.8).astype(float)
+    free = md.deck_hypothesis(lz, lp, p_high)
+    assert free["B_cond"] == pytest.approx(1.0, abs=0.02)
+    reach = np.full(len(md.LOGZ_GRID), 3.0)   # no condensate cloud above 10 mbar
+    cond = md.deck_hypothesis(lz, lp, p_high, reach)
+    assert cond["B_cond"] < 1.0
+    assert cond["B_mu"] > 10 * free["B_mu"]

@@ -173,6 +173,33 @@ def fetch_params(names: list[str]) -> dict[str, dict]:
     return out
 
 
+def apply_param_table(params: dict[str, dict], path: str) -> dict[str, dict]:
+    """Replace the central values with a frozen planet-parameter table
+    (pl_name, rp_rearth, mp_mearth, rstar_rsun, teff_k, a_au), so the stack
+    uses exactly the T_eq and scale heights of the paper's Table 1:
+    T_eq = T_eff sqrt(R*/2a) with a in AU and R* in R_sun. The archive's
+    fractional errors are kept for the faded-row rule."""
+    import csv as _csv
+    with open(path) as fh:
+        table = {r["pl_name"]: r for r in _csv.DictReader(fh)}
+    out = {}
+    for name, p in params.items():
+        r = table.get(name)
+        if r is None:
+            out[name] = p
+            continue
+        rp_re, mp_me = float(r["rp_rearth"]), float(r["mp_mearth"])
+        rs, teff, a_m = float(r["rstar_rsun"]) * R_SUN, float(r["teff_k"]), float(r["a_au"]) * AU_M
+        rp, mp = rp_re * R_EARTH, mp_me * M_EARTH
+        teq = teff * np.sqrt(rs / (2.0 * a_m))
+        g = G_SI * mp / rp**2
+        h = K_B * teq / (MU_H2HE * AMU * g)
+        out[name] = dict(p, rp_m=rp, mp_kg=mp, rs_m=rs, rp_re=rp_re, mp_me=mp_me, teq=float(teq),
+                         g=float(g), H_km=float(h / 1e3), delta_ppm=float(2 * rp * h / rs**2 * 1e6),
+                         params_source=path)
+    return out
+
+
 def load_combined(root: Path, slug: str) -> dict[str, dict[str, np.ndarray]]:
     from aster_toolkit.data_reduction.juliet import read_spectrum_csv
     out = {}
@@ -254,10 +281,15 @@ def _style():
     }
 
 
+SAVE_FORMATS = ("pdf", "svg", "png")
+# Archive designation -> name used in the paper.
+DISPLAY_NAMES = {"TOI-836.01": "TOI-836 c"}
+
+
 def _save(fig, out: Path, stem: str) -> list[str]:
     out.mkdir(parents=True, exist_ok=True)
     paths = []
-    for ext in ("pdf", "svg", "png"):
+    for ext in SAVE_FORMATS:
         path = out / f"{stem}.{ext}"
         fig.savefig(path, dpi=200 if ext == "png" else None)
         paths.append(str(path))
@@ -404,7 +436,7 @@ def plot_stack(items, out: Path, resolution: float, spacing: float,
                             capsize=0, alpha=0.8, zorder=2)
                 ax.plot(r["wave"][k], base + r[key][k], "o", ms=4.2 if fine else 7.4, mfc=col,
                         mec="#111827", mew=0.5 if fine else 0.8, zorder=3)
-            ax.text(LABEL_X, base + 0.16 * spacing, it["name"], color=col, fontsize=15,
+            ax.text(LABEL_X, base + 0.16 * spacing, DISPLAY_NAMES.get(it["name"], it["name"]), color=col, fontsize=15,
                     fontweight="bold", ha="left", va="center", zorder=4)
             ax.text(LABEL_X, base - 0.14 * spacing, f"{it['p']['teq']:.0f} K", color=col,
                     fontsize=11.5, ha="left", va="center", zorder=4)
@@ -705,6 +737,12 @@ def main(argv=None) -> int:
                          "gap and no detector offset is applied or averaged away. R=100 draws "
                          "the fitted channels themselves, e.g. '100:6,50:5'. One figure per R, "
                          "never overlaid.")
+    ap.add_argument("--params", default=None,
+                    help="Frozen planet-parameter CSV (pl_name, rp_rearth, mp_mearth, rstar_rsun, "
+                         "teff_k, a_au) whose central values replace the archive's, so T_eq and "
+                         "the scale heights match the paper's Table 1.")
+    ap.add_argument("--formats", default="pdf,svg,png",
+                    help="Comma-separated output formats.")
     args = ap.parse_args(argv)
 
     root = Path(os.path.expanduser(args.root))
@@ -715,6 +753,10 @@ def main(argv=None) -> int:
     slugs = sorted(p.name for p in root.iterdir() if (p / "combined").is_dir())
     names = {s: planet_name(root, s) for s in slugs}
     params = fetch_params(list(names.values()))
+    if args.params:
+        params = apply_param_table(params, os.path.expanduser(args.params))
+    global SAVE_FORMATS
+    SAVE_FORMATS = tuple(x.strip() for x in args.formats.split(",") if x.strip())
     lit = load_literature()
     items, missing = [], []
     for slug in slugs:

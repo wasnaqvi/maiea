@@ -786,15 +786,53 @@ bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit   # every pla
   - `cloud_physics.py`: pure numpy. Ackerman & Marley clouds, Mie,
     Morley+2012 condensation curves, Guillot T–P.
   - `muting_diagnosis.py <root> -o <root>/muting [--fingerprints <dir>]`:
-    Mac, a few minutes. B_μ = posterior/prior odds of μ ≥ 3.8, the deck
-    an H2-rich envelope needs, condensate reach with the 1×/10×/56× solar
-    ladder, and the scale-or-clip and per-segment (chromatic) template
-    tests.
+    Mac, a few minutes. The Bayes factor B_μ for μ ≥ 3.8 (posterior odds
+    over prior odds; formal definitions in §2 of the doc), the deck an
+    H2-rich envelope needs, condensate reach with the 1×/10×/56× solar
+    ladder, the scale-or-clip and per-segment (chromatic) template
+    tests, and B_μ when the deck may only be a condensate cloud with
+    f_sed ≥ 0.1 or ≥ 1 (truncating the existing eq posterior and prior; no
+    new runs). f_sed is a hypothesis, not a constant: brown dwarfs need
+    1–4, flat Neptune spectra ~0.1.
   - `muting_fingerprints.py --all`: Fir, a CPU sbatch is enough. Writes
     mechanisms matched to the same G395H amplitude over 0.6–5.2 µm, and
     the clear template on each planet's channels.
   - `plot_muting.py`: the figures.
   - Tests: `tests/scripts/test_cloud_physics.py`.
+- **Equilibrium vs photochemistry**: see `docs/patchwork_ii_photochemistry.md`
+  (after Alderson et al. 2026, arXiv:2612.27513, Fig. 8).
+  - Photochem 0.9.3 (Wogan et al. 2025) is conda-forge only, so on Fir
+    it runs in an Apptainer image,
+    `/project/def-ncowan/wasi/photochem/photochem-0.9.3.sif`
+    (`photochem.def`), through `~/bin/photochem-python`. It never goes
+    into platon-env or aster-env. `setup_photochem_fir.sh` builds it on a
+    login node.
+    - Build the image in the login node's /tmp: extracting onto /scratch
+      crawls.
+    - Install photochem in its own env inside the image. In the base env,
+      `mamba clean` breaks, because mamba's libxml2 gets upgraded.
+  - `photochem_grid.py`: one kinetics model per grid point, 48 per
+    planet: logZ 0–3, K_zz 10^7/10^9/10^11, T_int 100/300 K, plus UV-off
+    runs at 10^9.
+    - Temperature: Guillot plus an adiabat. Stellar UV: MUSCLES.
+    - `--prepare` needs the internet, so run it on a login node.
+    - MAST cannot resolve `L-98-59` or `L-678-39` (GJ 357), so the script
+      queries those by alias.
+    - Cold planets with weak mixing quench at hundreds of bar. Photochem
+      then refuses a 10³-bar climate grid, so the script retries at 10⁴
+      and then 10⁵ bar.
+    - Runs as a CPU array, `photochem_grid.sbatch`.
+  - `photochem_spectra.py` (platon-env, one H100): PLATON spectra of the
+    steady-state and equilibrium abundances of each model (PLATON 7
+    `custom_abundances` takes per-layer profiles).
+    - Each is fitted with R_p, the NRS2 offset and a grey-deck grid;
+      errors are inflated by the eq retrieval's error_excess.
+    - ΔBIC = BIC(photochem) − BIC(eq), with k = 4 / 5 (+1 for a deck).
+    - Also reports the SO2 4.05 µm band S/N.
+  - `submit_photochem.sh --submit` submits both, the spectra after the
+    array. `plot_photochem.py` (Mac) writes the per-planet Fig. 8-style
+    pages, the population figure and the table.
+  - Tests: `tests/scripts/test_photochem.py`.
 - logZ's upper prior (3, i.e. 1000× solar) is PLATON's grid limit: a
   posterior piled there is a lower bound, not a measurement. C/O is
   unconstrained by G395H alone for every Patchwork planet.

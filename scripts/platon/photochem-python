@@ -1,0 +1,26 @@
+#!/bin/bash
+# Python inside the Photochem Apptainer image (photochem.def), for
+# photochem_grid.py. Photochem is a conda-forge package; the Alliance asks
+# that conda environments live in a container, so it gets an image rather
+# than a venv like platon-env.
+#
+# Install once on Fir (setup_photochem_fir.sh does this):
+#     cp ~/aster/maiea/scripts/platon/photochem-python ~/bin/
+#     chmod +x ~/bin/photochem-python
+#
+# Use it as an interpreter: photochem-python script.py ...
+
+set -euo pipefail
+
+PHOTOCHEM_SIF="${PHOTOCHEM_SIF:-/project/def-ncowan/wasi/photochem/photochem-0.9.3.sif}"
+
+if command -v module >/dev/null 2>&1; then
+    { module --force purge && module load StdEnv/2023 apptainer/1.4.5; } >/dev/null 2>&1 || true
+fi
+unset PYTHONPATH PYTHONHOME
+
+# --cleanenv keeps the host environment out; pass on what the scripts read.
+# Fir's Apptainer already mounts /home, /project and /scratch.
+exec apptainer exec --cleanenv \
+    --env "OMP_NUM_THREADS=${OMP_NUM_THREADS:-1},SLURM_CPUS_PER_TASK=${SLURM_CPUS_PER_TASK:-1}" \
+    "$PHOTOCHEM_SIF" python "$@"

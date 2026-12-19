@@ -6,15 +6,17 @@ Reads muting_diagnosis.json (muting_diagnosis.py) and, if given, the
 muting_fingerprints.py npz files. Writes into <muting dir>:
 
   muting_plane.pdf       per planet, the equilibrium posterior in
-                         (cloud-top pressure, mu at 1 mbar), the gas-dwarf
-                         line mu = 3.8, and the highest cloud top any
-                         condensate (KCl, ZnS, Na2S, water ice) reaches at
-                         f_sed = 0.1 with K_zz scanned: draws left of that
-                         curve need a haze, f_sed < 0.1, or more mu
-  muting_population.pdf  (a) B_mu, the posterior/prior odds of mu >= 3.8,
-                         for eq and free against T_eq; (b) the cloud top
-                         an H2-rich envelope needs (median to the lenient
-                         97.5% limit) with the f_sed = 0.1 condensate reach
+                         (log10 P_top, log Z) as 68/95% regions, with mu at
+                         1 mbar on the right axis; the condensate reach
+                         (highest cloud top any condensate reaches, best
+                         base and K_zz) for each f_sed floor; the region
+                         above the f_sed = 0.1 reach shaded (no condensate
+                         cloud sits there); the line mu = 3.8
+  muting_population.pdf  (a) the Bayes factor B_mu for mu >= 3.8 from the
+                         equilibrium and free retrievals; (b) B_mu of the
+                         equilibrium retrieval when the deck may be any
+                         grey deck, or only a condensate cloud with
+                         f_sed >= 0.1 or >= 1 (muting_diagnosis item 5)
   muting_fingerprints.pdf  (with --fingerprints) the clear reference and
                          every mechanism matched to the same G395H
                          amplitude, 0.6-5.2 um, per planet given
@@ -31,11 +33,12 @@ sys.path.insert(0, str(HERE))
 import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
-import cloud_physics as cp  # noqa: E402
 import exoplot as xp  # noqa: E402
 
 FORMATS = ("pdf",)
 EQ_COLOR = "#2c7bb6"
+EQ_LIGHT = "#a6cde8"
+CLOUD_COLOR = "#8c564b"
 FREE_COLOR = "#d7301f"
 REACH_COLOR = "0.35"
 FSED_REF = 0.1
@@ -49,138 +52,147 @@ MECH_STYLE = {  # name: (label, colour, linestyle)
     "tholin": ("Tholin haze", "#b35806", ":"),
     "water_ice": ("Water ice", "#4393c3", ":"),
 }
-# PLATON eq: median mu at 1 mbar per logZ (pooled survey draws, 2026-11-25)
-MU_OF_LOGZ = (np.array([-1.0, 0.0, 0.5, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 3.0]),
-              np.array([2.30, 2.32, 2.36, 2.50, 2.64, 2.93, 3.45, 4.41, 6.27, 9.82, 12.38, 14.5]))
+def density_levels(x, y, xr, yr, nx=72, ny=48, sx=0.6, sy=0.2):
+    """Smoothed 2D histogram on the prior box (reflected at its edges, so
+    draws piled against a prior bound are not smeared outside it) and the
+    density thresholds enclosing 68% and 95% of the draws."""
+    from scipy.ndimage import gaussian_filter
+    H, xe, ye = np.histogram2d(x, y, bins=(nx, ny), range=(xr, yr))
+    H = gaussian_filter(H, (sx / (xe[1] - xe[0]), sy / (ye[1] - ye[0])), mode="reflect")
+    H /= H.sum()
+    hs = np.sort(H.ravel())[::-1]
+    c = np.cumsum(hs)
+    levels = [hs[np.searchsorted(c, q)] for q in (0.95, 0.68)]
+    X, Y = np.meshgrid(0.5 * (xe[1:] + xe[:-1]), 0.5 * (ye[1:] + ye[:-1]))
+    return X, Y, H.T, levels
 
 
-def logz_of_mu(mu):
-    return np.interp(mu, MU_OF_LOGZ[1], MU_OF_LOGZ[0])
+def mu_axis(ax, d, side_ticks=(2.5, 4, 10)):
+    """mu at 1 mbar on the right, through the pooled median mu(log Z)."""
+    zc, mu = np.array(d["pooled_logZ"]), np.array(d["pooled_mu_median"])
+    mu = np.maximum.accumulate(mu)  # monotone for the inverse
+    ax2 = ax.twinx()
+    ax2.set_ylim(ax.get_ylim())
+    ticks = [np.interp(m, mu, zc) for m in side_ticks if mu[0] < m < mu[-1]]
+    ax2.set_yticks(ticks)
+    ax2.set_yticklabels([f"{m:g}" for m in side_ticks if mu[0] < m < mu[-1]])
+    ax2.minorticks_off()
+    ax2.tick_params(direction="in")
+    return ax2
 
 
-def condensate_reach(row, mus, f_sed=FSED_REF):
-    """Highest cloud top (lowest pressure, Pa) over condensates and K_zz at
-    each mu (logZ from the PLATON mu-logZ relation)."""
-    out = []
-    for mu in mus:
-        best = np.inf
-        for sp in ("KCl", "ZnS", "Na2S", "H2O_s"):
-            for kzz in cp.KZZ_SCAN_CGS:
-                cl = cp.am01_cloud(sp, row["Teq_K"], row["mp_mearth"], row["rp_rearth"],
-                                   mu, float(logz_of_mu(mu)), f_sed, kzz)
-                if np.isfinite(cl.P_top):
-                    best = min(best, cl.P_top)
-        out.append(best)
-    return np.array(out)
-
-
-def kde_levels(x, y, xr, yr, n=80):
-    """68 and 95% highest-density contours of a 2D sample (Gaussian KDE)."""
-    from scipy.stats import gaussian_kde
-    k = gaussian_kde(np.vstack([x, y]))
-    X, Y = np.meshgrid(np.linspace(*xr, n), np.linspace(*yr, n))
-    Z = k(np.vstack([X.ravel(), Y.ravel()])).reshape(X.shape)
-    zs = np.sort(Z.ravel())[::-1]
-    c = np.cumsum(zs) / zs.sum()
-    return X, Y, Z, [zs[np.searchsorted(c, q)] for q in (0.95, 0.68)]
+def logz_at_mu(d, mu_target):
+    zc, mu = np.array(d["pooled_logZ"]), np.array(d["pooled_mu_median"])
+    return float(np.interp(mu_target, np.maximum.accumulate(mu), zc))
 
 
 def muting_plane(d, out):
+    """Equilibrium posterior in (log10 P_top, log Z) per planet, with the
+    condensate reach for each f_sed hypothesis."""
     rows = sorted(d["rows"], key=lambda r: r["Teq_K"])
-    ncol = 5
+    ncol = 4
     nrow = int(np.ceil(len(rows) / ncol))
-    fig, axes = plt.subplots(nrow, ncol, figsize=xp.figsize("aas", "double", 1.18),
+    fig, axes = plt.subplots(nrow, ncol, figsize=xp.figsize("aas", "double", 1.12),
                              sharex=True, sharey=True)
-    mus = np.geomspace(2.31, 30, 14)
-    xr, yr = (-6.0, 3.0), (np.log10(2.2), np.log10(40))
-    for ax, r in zip(axes.flat, rows):
+    xr, yr = (-6.0, 3.0), (-1.0, 3.0)           # the prior box, log bar and log Z
+    z_split = logz_at_mu(d, d["mu_split"])
+    f_lo, f_hi = min(d["fsed_hypotheses"]), max(d["fsed_hypotheses"])
+    for k, (ax, r) in enumerate(zip(axes.flat, rows)):
         a = d["arrays"][r["slug"]]
-        x = np.array(a["eq_logP"]) - 5.0   # log10 bar
-        y = np.log10(np.array(a["eq_mu"]))
-        ax.plot(x, 10 ** y, ".", ms=1.6, color=EQ_COLOR, alpha=0.35, rasterized=True)
-        try:
-            X, Y, Z, lev = kde_levels(np.clip(x, *xr), y, xr, yr)
-            ax.contour(X, 10 ** Y, Z, levels=sorted(lev), colors=EQ_COLOR, linewidths=0.8)
-        except Exception:
-            pass
-        reach = condensate_reach(r, mus)
-        ok = np.isfinite(reach)
-        if ok.any():
-            ax.plot(np.log10(reach[ok]) - 5.0, mus[ok], color=REACH_COLOR, lw=1.1)
-            ax.fill_betweenx(mus[ok], xr[0], np.log10(reach[ok]) - 5.0,
-                             color="0.85", lw=0, zorder=0)
-        ax.axhline(cp_mu_split(d), color="k", lw=0.7, ls="--")
-        ax.set_yscale("log")
+        x = np.array(a["eq_logP_all"]) - 5.0
+        y = np.array(a["eq_logZ_all"])
+        X, Y, H, lev = density_levels(x, y, xr, yr)
+        ax.contourf(X, Y, H, levels=[lev[0], lev[1], H.max() * 1.01],
+                    colors=[EQ_LIGHT, EQ_COLOR], zorder=1)
+        zg = np.array(a["reach_logZ"])
+        r_lo = np.array(a[f"reach_logP_fsed{f_lo:g}"]) - 5.0
+        r_hi = np.array(a[f"reach_logP_fsed{f_hi:g}"]) - 5.0
+        ax.fill_betweenx(zg, xr[0], r_lo, facecolor="none", edgecolor="0.3",
+                         hatch="////", lw=0, zorder=2)
+        ax.plot(r_lo, zg, color=REACH_COLOR, lw=1.2, zorder=3)
+        ax.plot(r_hi, zg, color=REACH_COLOR, lw=1.2, ls="--", zorder=3)
+        ax.axhline(z_split, color="k", lw=0.8, ls=":", zorder=3)
         ax.set_xlim(*xr)
-        ax.set_ylim(10 ** yr[0], 10 ** yr[1])
-        ax.text(0.04, 0.95, f"{r['planet']}\n{r['Teq_K']:.0f} K", transform=ax.transAxes,
-                va="top", ha="left", fontsize=9,
-                bbox=dict(fc="white", ec="none", alpha=0.75, pad=0.8))
+        ax.set_ylim(*yr)
+        ax.set_title(f"{r['planet']}, {r['Teq_K']:.0f} K", fontsize=10, pad=2.5)
+        if k % ncol == ncol - 1:
+            mu_axis(ax, d)
     for ax in axes.flat[len(rows):]:
         ax.set_visible(False)
     for ax in axes[-1]:
         ax.set_xticks([-6, -4, -2, 0, 2])
     for ax in axes[:, 0]:
-        ax.set_yticks([3, 10, 30])
-        ax.set_yticklabels(["3", "10", "30"])
-        ax.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-    fig.supxlabel(xp.label(r"log$_{10}$ cloud-top pressure", "bar"), y=0.01)
-    fig.supylabel(r"$\mu$ at 1 mbar", x=0.01)
-    handles = [plt.Line2D([], [], color=EQ_COLOR, marker=".", ls="", ms=5,
-                          label="Equilibrium posterior"),
-               plt.Line2D([], [], color=REACH_COLOR, lw=1.1,
-                          label=rf"Condensate reach, $f_{{\rm sed}}$ = {FSED_REF}"),
-               plt.Line2D([], [], color="k", lw=0.7, ls="--", label=r"$\mu$ = 3.8")]
-    fig.legend(handles=handles, loc="lower right", bbox_to_anchor=(0.985, 0.03),
-               frameon=False, fontsize=9)
-    fig.subplots_adjust(left=0.07, right=0.99, bottom=0.07, top=0.99, wspace=0.06, hspace=0.06)
+        ax.set_yticks([-1, 0, 1, 2, 3])
+    fig.supxlabel(xp.label(r"$\log_{10} P_{\rm top}$", "bar"), y=0.005)
+    fig.supylabel(r"$\log_{10}\,(Z/Z_\odot)$", x=0.005)
+    fig.text(0.997, 0.55, r"$\mu$ at 1 mbar", rotation=90, ha="right", va="center")
+    from matplotlib.patches import Patch
+    handles = [Patch(color=EQ_COLOR, label="Posterior, 68%"),
+               Patch(color=EQ_LIGHT, label="Posterior, 95%"),
+               Patch(facecolor="none", edgecolor="0.3", hatch="////",
+                     label=rf"Above any cloud, $f_{{\rm sed}} \geq {f_lo:g}$"),
+               plt.Line2D([], [], color=REACH_COLOR, lw=1.2,
+                          label=rf"Condensate reach, $f_{{\rm sed}} = {f_lo:g}$"),
+               plt.Line2D([], [], color=REACH_COLOR, lw=1.2, ls="--",
+                          label=rf"Condensate reach, $f_{{\rm sed}} = {f_hi:g}$"),
+               plt.Line2D([], [], color="k", lw=0.8, ls=":", label=r"$\mu = 3.8$")]
+    fig.subplots_adjust(left=0.075, right=0.915, bottom=0.06, top=0.977,
+                        wspace=0.07, hspace=0.25)
+    slot = axes.flat[len(rows)].get_position()
+    fig.legend(handles=handles, loc="upper left", borderaxespad=0.0,
+               bbox_to_anchor=(slot.x0 + 0.01, slot.y1 + 0.01),
+               frameon=False, fontsize=9.5, handlelength=1.8, labelspacing=0.35)
     return xp.finalize(fig, str(out / "muting_plane"), formats=FORMATS, close=False), fig
 
 
-def cp_mu_split(d):
-    return d.get("mu_split", 3.8)
-
-
 def population(d, out):
+    """(a) B_mu for the equilibrium and free retrievals; (b) B_mu of the
+    equilibrium retrieval when the deck may be any grey deck or only a
+    condensate cloud with f_sed above each floor. Planets are categories,
+    ordered by T_eq."""
     rows = sorted(d["rows"], key=lambda r: r["Teq_K"])
-    fig, (a1, a2) = plt.subplots(2, 1, figsize=xp.figsize("aas", "single", 1.55), sharex=True)
-    T = np.array([r["Teq_K"] for r in rows])
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=xp.figsize("aas", "double", 0.66),
+                                 sharex=True, sharey=True)
+    x = np.arange(len(rows))
     feat = np.array([r["lnB_eq_flat"] > 3 for r in rows])
-    b_eq = np.array([r["B_mu_eq"] for r in rows])
-    b_fr = np.array([r.get("B_mu_free") or np.nan for r in rows])
-    a1.axhspan(1 / 3, 3, color="0.9", lw=0, zorder=0)
-    a1.axhline(1, color="0.5", lw=0.6)
-    a1.plot(T, b_eq, "o", ms=5, color=EQ_COLOR, label="Equilibrium")
-    a1.plot(T, b_fr, "s", ms=4.5, mfc="white", mec=FREE_COLOR, mew=1.0, label="Free")
-    a1.plot(T[feat], b_eq[feat], "o", ms=9, mfc="none", mec="k", mew=0.7,
-            label=r"Features (ln $B$ > 3)")
-    a1.set_yscale("log")
-    a1.set_ylim(0.012, 80)
-    a1.set_ylabel(r"$B_\mu$, odds of $\mu \geq 3.8$")
-    a1.legend(frameon=False, fontsize=9, loc="lower right", ncol=1, handletextpad=0.3)
-    xp.panel_label(a1, "a", style="nature")
+    val = lambda k: np.array([r.get(k) if r.get(k) is not None else np.nan for r in rows],
+                             float)
+    for ax in (a1, a2):
+        ax.axhspan(1 / 3, 3, color="0.9", lw=0, zorder=0)
+        ax.axhline(1, color="0.55", lw=0.6, zorder=0)
+        ax.set_yscale("log")
+        ax.set_ylabel(r"Bayes factor $B_\mu$")
+        ax.tick_params(axis="x", which="minor", bottom=False, top=False)
+    dx = 0.2
+    b_eq = val("B_mu_eq")
+    a1.plot(x - dx / 2, b_eq, "o", ms=6, color=EQ_COLOR, mec="k", mew=0.5, label="Equilibrium")
+    a1.plot(x + dx / 2, val("B_mu_free"), "s", ms=5.5, mfc="white", mec=FREE_COLOR,
+            mew=1.2, label="Free")
+    a1.plot(x[feat] - dx / 2, b_eq[feat], "o", ms=11, mfc="none", mec="k", mew=0.7,
+            label=r"Features, ln $B_{\rm eq/flat} > 3$")
+    a1.legend(frameon=False, fontsize=9.5, loc="upper left", ncol=3, handletextpad=0.3,
+              columnspacing=1.2)
+    xp.panel_label(a1, "a", style="nature", loc="upper right")
 
-    lp_t = np.array([r["logP_deck_typ_Pa"] for r in rows]) - 5
-    lp_r = np.array([r["logP_deck_req_Pa"] for r in rows]) - 5
-    reach = []
-    for r in rows:
-        mu_arm = 3.0
-        reach.append(np.log10(condensate_reach(r, [mu_arm])[0]) - 5)
-    reach = np.array(reach)
-    for t, lo, hi, f in zip(T, lp_t, lp_r, feat):
-        if np.isfinite(lo):
-            a2.plot([t, t], [lo, min(hi, 3.0)], color=EQ_COLOR, lw=1.2, alpha=0.7)
-    a2.plot(T, lp_t, "o", ms=5, mfc="white", mec="k", mew=0.9, label="H$_2$-rich: deck needed")
-    for t, rr in zip(T, reach):
-        if np.isfinite(rr):
-            a2.plot([t - 12, t + 12], [rr, rr], color=REACH_COLOR, lw=1.6)
-    a2.plot([], [], color=REACH_COLOR, lw=1.6, label=rf"Condensate reach, $f_{{\rm sed}}$ = {FSED_REF}")
-    a2.set_ylim(3.2, -9.0)
-    a2.set_ylabel(xp.label(r"log$_{10}$ cloud top", "bar"))
-    a2.set_xlabel(xp.label(r"$T_{\rm eq}$", "K"))
-    a2.legend(frameon=False, fontsize=9, loc="upper center", handletextpad=0.4)
-    xp.panel_label(a2, "b", style="nature")
-    fig.subplots_adjust(left=0.2, right=0.97, top=0.985, bottom=0.09, hspace=0.05)
+    f_lo, f_hi = min(d["fsed_hypotheses"]), max(d["fsed_hypotheses"])
+    a2.plot(x - dx, val("B_mu_any"), "o", ms=5.5, color="0.65", mec="0.3", mew=0.5,
+            label="Any grey deck")
+    a2.plot(x, val(f"B_mu_cond_fsed{f_lo:g}"), "D", ms=5.5, mfc="white", mec=CLOUD_COLOR,
+            mew=1.3, label=rf"Condensate cloud, $f_{{\rm sed}} \geq {f_lo:g}$")
+    a2.plot(x + dx, val(f"B_mu_cond_fsed{f_hi:g}"), "D", ms=5.5, color=CLOUD_COLOR, mec="k",
+            mew=0.5, label=rf"Condensate cloud, $f_{{\rm sed}} \geq {f_hi:g}$")
+    a2.legend(frameon=False, fontsize=9.5, loc="upper left", ncol=3, handletextpad=0.3,
+              columnspacing=1.2)
+    xp.panel_label(a2, "b", style="nature", loc="upper right")
+    lo = np.nanmin([np.nanmin(b_eq), np.nanmin(val("B_mu_free")),
+                    np.nanmin(val(f"B_mu_cond_fsed{f_hi:g}"))]) / 2.5
+    hi = np.nanmax(val(f"B_mu_cond_fsed{f_hi:g}")) * 40
+    a1.set_ylim(min(lo, 0.02), max(hi, 100))
+    a2.set_xlim(-0.6, len(rows) - 0.4)
+    a2.set_xticks(x)
+    a2.set_xticklabels([f"{r['planet']} ({r['Teq_K']:.0f} K)" for r in rows],
+                       rotation=55, ha="right", rotation_mode="anchor", fontsize=9.5)
+    fig.subplots_adjust(left=0.085, right=0.99, top=0.99, bottom=0.25, hspace=0.06)
     return xp.finalize(fig, str(out / "muting_population"), formats=FORMATS, close=False), fig
 
 

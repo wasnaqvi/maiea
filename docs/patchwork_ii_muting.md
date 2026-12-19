@@ -1,6 +1,6 @@
 # Clouds or mean molecular weight? Muted spectra in Patchwork, and the Patchwork II plan
 
-Status 2026-12-19. Numbers come from the 2026-11-25 PLATON survey
+Status 2026-12-19 (definitions added the same day). Numbers come from the 2026-11-25 PLATON survey
 (G395H only; `~/Patchwork_v17_products/platon_survey_2026-11-25/platon`).
 Tools are in `scripts/platon/`: `cloud_physics.py`, `muting_diagnosis.py`,
 `muting_fingerprints.py` (Fir), `plot_muting.py`, and the new modes of
@@ -21,8 +21,8 @@ Tools are in `scripts/platon/`: `cloud_physics.py`, `muting_diagnosis.py`,
   as background candidates. `--mode free --filler N2|H2O|CO2` swaps the
   filler gas. Every free or clr summary now records `background`: for each
   gas, the posterior probability that it dominates, plus the H2-He
-  fraction. G395H alone mostly cannot settle this (§5). SOSS is what
-  makes it possible (§7).
+  fraction. G395H alone mostly cannot settle this; SOSS is what makes
+  it possible (§7).
 - **Most flat Patchwork spectra say nothing about μ in G395H.** In the
   equilibrium retrieval, the posterior-to-prior odds of μ ≥ 3.8 are
   B_μ = 1/3–3 for 15 of 23 planets.
@@ -44,9 +44,242 @@ Tools are in `scripts/platon/`: `cloud_physics.py`, `muting_diagnosis.py`,
   PLATON's equilibrium μ is already 3.45 at 56× solar. So clouds and
   high μ are not opposite answers: **both point to a metal-enriched
   envelope.** A *solar* envelope can stay flat only with a photochemical
-  haze, and a haze has its own tests (§3, §7).
+  haze, and a haze has its own tests (§3, §4).
 
-## 2. What muting looks like: four mechanisms, two shapes
+- **Whether a flat spectrum means a heavy envelope depends on how high
+  the aerosols may sit.** We counted the planets with B_μ > 3 for
+  μ ≥ 3.8 in the equilibrium retrieval under each hypothesis for the
+  deck (§2):
+
+  | hypothesis | B_μ > 3 | B_μ > 20 |
+  |---|---|---|
+  | any grey deck, which includes haze | 6 | 0 |
+  | condensate cloud, f_sed ≥ 0.1 | 8 | 0 |
+  | condensate cloud, f_sed ≥ 1 | 13 | 6 |
+
+  - The six with B_μ > 20 under f_sed ≥ 1 are GJ 1214 b, GJ 9827 d,
+    TOI-836 b, TOI-1231 b, TOI-776 c and TOI-836 c.
+  - LTT 3780 c and TOI-4336 A b stay H₂-rich (B_μ < 1/3) under every
+    hypothesis.
+  - For 8 planets the data disfavour brown-dwarf-like clouds as the only
+    aerosol (B_cond < 1/3 at f_sed ≥ 1): TOI-270 d, TOI-776 b and c,
+    TOI-270 b, TOI-836 c, HIP 9618 b, TOI-451 d and GJ 3090 b. Their
+    spectra need a cloud more lofted than f_sed = 1, a haze, or a high μ.
+  - No planet disfavours f_sed ≥ 0.1. That floor is the value invoked
+    for flat Neptune-class spectra (§2), so G395H alone cannot exclude
+    an H₂-rich envelope with lofted clouds. What it does establish is
+    that such clouds need f_sed ≲ 0.1–1 and ≥ 10–56× solar.
+
+## 2. Definitions
+
+**Cloud-top pressure, P_top.** PLATON represents a cloud as a grey,
+opaque deck. At pressures P > P_top the atmosphere is opaque at every
+wavelength, so the transit radius is
+
+    R(λ) = max[ R_gas(λ), R(P_top) ],
+
+where R_gas(λ) is the radius of the cloud-free atmosphere. The deck
+therefore removes every part of the spectrum that forms deeper than
+P_top. The equilibrium retrieval fits log₁₀ P_top in Pa with a uniform
+prior on [−1, 8] (1 µbar to 1 kbar). The figures quote it in bar:
+log₁₀ P_top(bar) = log₁₀ P_top(Pa) − 5.
+
+| log₁₀ P_top (bar) | pressure |
+|---|---|
+| −4 | 10⁻⁴ bar = 0.1 mbar = 10 Pa |
+| 0 | 1 bar |
+| +2 | 100 bar |
+
+- Pressure axes are inverted, so up means lower pressure and higher
+  altitude.
+- For a hydrostatic atmosphere, P = P₀ exp(−z/H), so one decade in
+  pressure is Δz = H ln 10 ≈ 2.3 scale heights.
+- G395H features form at roughly 0.1–10 mbar. A deck must lie above
+  that range to hide them.
+
+**Mean molecular weight, μ.** μ is the mean molecular weight of the
+model atmosphere at 1 mbar (100 Pa), near the pressures G395H probes.
+For each retrieval it is computed with PLATON for 300 posterior draws.
+
+**H₂-rich branch.** This is the set of equilibrium posterior draws with
+log Z ≤ 1.75, i.e. ≤ 56× solar. At log Z = 1.75, PLATON's equilibrium
+chemistry gives a median μ at 1 mbar of 3.45, so the branch lies below
+the 3.8 threshold.
+
+**Required cloud top.** These quantities are computed within the
+H₂-rich branch:
+- **Typical requirement:** the median of log₁₀ P_top.
+- **Lenient requirement:** the 97.5th percentile of log₁₀ P_top, which
+  is the deepest deck still consistent with the data.
+- **Clear allowed:** the lenient requirement lies within 0.5 dex of the
+  bottom of the prior, so the H₂-rich branch needs no cloud.
+- **H₂-rich excluded:** the branch holds less than 2% of the posterior.
+
+**Condensate cloud top and condensate reach.** We model a condensate
+cloud after Ackerman & Marley (2001):
+- **Mass fraction.** The condensate mass fraction falls off above the
+  cloud base as q(P) = q_base (P / P_base)^f_sed. Here q_base is the
+  condensable mass the metallicity supplies.
+- **Particle sizes.** These follow from the balance between settling and
+  eddy mixing K_zz. The size distribution is lognormal with σ_g = 2.
+- **Optical depth.** With the Mie mass extinction κ at 4 µm, the
+  vertical optical depth is τ_vert(P) = ∫₀^P κ q dP′/g. The slant optical
+  depth is τ_slant = τ_vert (2π R_p / H_c)^½, with H_c = H / (1 + f_sed).
+- **Cloud top.** The condensate cloud top is the pressure at which
+  τ_slant = 0.56 (Lecavelier des Etangs et al. 2008).
+
+The **condensate reach** is the lowest such pressure over:
+- the condensates KCl, ZnS, Na₂S and water ice;
+- K_zz = 10⁶–10¹¹ cm² s⁻¹;
+- cloud bases at the shallowest crossing of the condensation curve
+  among four Guillot (2010) profiles.
+
+The **critical f_sed** is the largest f_sed for which the condensate
+reach still lies above the required cloud top. Every one of these
+choices favours clouds, so the reach is an upper bound on how high a
+condensate cloud can sit.
+
+**Sedimentation efficiency, f_sed.** In Ackerman & Marley (2001), f_sed
+is the ratio of the mass-weighted settling velocity of cloud particles
+to the convective mixing velocity. A large f_sed gives a thin cloud of
+large particles. A small f_sed gives a vertically extended cloud of small
+particles, whose top sits at lower pressure. The literature splits into
+three groups.
+
+- **Brown dwarfs.** The spectra of late-M to late-L dwarfs are fitted
+  with f_sed ≈ 1–4 (Saumon & Marley 2008; Stephens et al. 2009). T
+  dwarfs need f_sed ≳ 4 or no cloud at all.
+- **Flat Neptune-class spectra.** These require f_sed ≈ 0.1 (Morley et
+  al. 2013 for GJ 1214 b, with ≥ 50× solar; Morley et al. 2015 go down to
+  0.01). Brande et al. (2024) fit 15 exo-Neptune spectra as a population
+  and find f_sed ≈ 0.1 and ~100× solar, with an intrinsic scatter of
+  ~0.5 H. TOI-6478 b gives the same best fit (arXiv:2611.25230). The
+  ultrahot Neptune LTT 9779 b instead prefers f_sed = 1–3 when clouds
+  are included (arXiv:2609.36206).
+- **Microphysical models.**
+  - Gao, Marley & Ackerman (2018) derive f_sed from a bin-scheme model.
+    It depends on K_zz and on the nucleation rate: materials with low
+    surface energy form many small particles (f_sed < 1), those with high
+    surface energy form few large ones (f_sed > 1).
+  - For GJ 1214 b, microphysical KCl clouds reach above 1 mbar at ≥ 10×
+    solar but never 10 µbar (Ohno & Okuzumi 2018). Above a threshold
+    metallicity they stop rising, because the particles coagulate and
+    settle; porous aggregates relax this (arXiv:1908.02201).
+  - Gao & Benneke (2018) find KCl clouds high enough only at ≥ 1000×
+    solar with K_zz ≥ 10¹⁰ cm² s⁻¹.
+
+f_sed ≈ 0.1 is therefore the value *inferred* from flat spectra under
+the assumption that clouds flatten them, not an independent prediction.
+Microphysics generally gives larger effective f_sed or lower cloud tops.
+We do not fix f_sed. Instead we test two floors:
+- **f_sed ≥ 1:** brown-dwarf-like clouds, the microphysical
+  expectation.
+- **f_sed ≥ 0.1:** the most lofted value invoked for sub-Neptunes.
+
+A deck higher than the f_sed = 0.1 reach would need a haze, or a cloud
+more lofted than any condensate model in this literature.
+
+**Condensate-only hypotheses.** For an f_sed floor f, the hypothesis
+C_f is that the deck is a condensate cloud with f_sed ≥ f. Under C_f, no
+deck sits higher than the condensate reach, so the prior is truncated to
+
+    log₁₀ P_top ≥ min[ log₁₀ P_reach(log Z; f), 5 ]   (Pa),
+
+where a deck deeper than 1 bar counts as clear. Truncating the prior of
+a nested model truncates its posterior identically. This gives two
+quantities:
+
+- **B_cond = Z(C_f) / Z(any deck)** = (posterior fraction kept) /
+  (prior fraction kept). It is the evidence for the restricted model
+  against the unrestricted grey deck. B_cond < 1/3 means the data need a
+  deck higher than such clouds can make.
+- **B_μ under C_f:** the Bayes factor for μ ≥ 3.8 defined below,
+  evaluated with the truncated prior and posterior. If B_μ rises from
+  "any deck" to C_f, the muting cannot be a condensate cloud in an
+  H₂-rich envelope.
+
+For these quantities, μ ≥ 3.8 is evaluated through the pooled
+P(μ ≥ 3.8 | log Z) of all equilibrium runs, for posterior and prior
+alike. This uses every posterior draw, rather than the 300 with an
+explicit μ.
+
+**Bayes factor for μ, B_μ.** We define two hypotheses that are both
+regions of one retrieval's parameter space:
+- H_h, a heavy envelope: μ ≥ 3.8, the gas-dwarf threshold of Pagés
+  Navarrete (2026);
+- H_l, a light envelope: μ < 3.8.
+
+We also define:
+- p = P(H_h | D), the fraction of posterior draws with μ ≥ 3.8;
+- π = P(H_h), the same fraction under the prior.
+
+For the equilibrium retrieval, π comes from the prior uniform in log Z,
+with μ(log Z) taken from all planets' posterior draws pooled together.
+For the free retrieval, it comes from drawing log-uniform volume mixing
+ratios as PLATON does, rejecting sums above 1, with H₂-He filling the
+rest. Bayes' theorem in odds form gives
+
+    P(H_h | D) / P(H_l | D) = B_μ × P(H_h) / P(H_l),
+
+    B_μ ≡ P(D | H_h) / P(D | H_l) = [p / (1 − p)] / [π / (1 − π)].
+
+B_μ is therefore the factor by which the data multiply the prior odds of
+a heavy envelope. It equals the ratio of the Bayesian evidences of the
+model with its prior restricted to each region.
+
+B_μ is **not** the posterior probability p. The value of p depends on the
+prior, and the two retrievals put very different prior weight on heavy
+envelopes: π = 0.247 for the equilibrium retrieval, and π = 0.577 for the
+nine-gas free retrieval (0.468 for seven gases). A worked example is
+TOI-1231 b in the equilibrium retrieval: p = 0.847, so the posterior odds
+are 5.53 and the prior odds are 0.328, which gives B_μ = 16.8.
+
+We read B_μ on the scale of Kass & Raftery (1995):
+
+| B_μ | evidence for H_h |
+|---|---|
+| 1–3 | not worth more than a bare mention |
+| 3–20 | positive |
+| 20–150 | strong |
+| > 150 | very strong |
+
+The reciprocals give the same scale for H_l. We call a planet heavy when
+B_μ > 3 and H₂-rich when B_μ < 1/3. Between those values, G395H does not
+constrain μ.
+
+Estimation details:
+- p is estimated from n posterior draws (n = 300 for the equilibrium
+  retrieval) and clipped to [0.5/n, 1 − 0.5/n].
+- Its binomial error carries into B_μ. For TOI-1231 b, p = 0.85 ± 0.02
+  gives B_μ ≈ 14–20.
+
+**Detection of features, ln B_eq/flat.** This is the natural log of the
+evidence ratio between the equilibrium retrieval and the featureless flat
+model, fitted to the same spectrum. We count features as detected when
+ln B_eq/flat > 3.
+
+**Scale-or-clip test.** Let t(λ) be the cloud-free H₂-rich template on
+the planet's channels, with its mean removed. We fit the data with two
+models, each with a free offset per detector or instrument segment:
+- **Scaled:** δ = a + b t.
+- **Clipped:** δ = a + b max(t − c, 0), with the clip level c searched.
+
+Both models use the same errors, inflated by the scaled model's reduced
+χ² when that exceeds 1. The test statistic is
+
+    ΔBIC = (χ²_scaled − χ²_clipped) / s − ln n,
+
+where s is the inflation factor and n the number of channels. Positive
+values prefer clipping, the signature of a uniform deck. When scaling is
+preferred, μ_clear / b is the μ that would explain the muting by itself.
+
+**Chromatic scaling test.** The same scaled model is fitted again with
+one b per segment. The statistic Δχ² = (χ²_common b − χ²_per-segment b)
+/ s is compared with a χ² distribution with K − 1 degrees of freedom,
+where K is the number of segments. High μ predicts equal b in every
+segment. Sub-micron aerosols predict b that falls towards the blue.
+
+## 3. What muting looks like: four mechanisms, two shapes
 
 Transmission radius at wavelength λ (Lecavelier des Etangs et al. 2008;
 Benneke & Seager 2012):
@@ -90,7 +323,7 @@ follow from the table:
    small-particle haze as the cause. That leaves large (grey) particles
    or μ.
 
-## 3. Three new diagnostics
+## 4. Three new diagnostics
 
 These are the parts we have not seen elsewhere. Each is implemented and
 tested.
@@ -150,28 +383,40 @@ Validation of the cloud model:
   needs `q_over_available` > 1 asks for more metal than the envelope
   has. `--clouds mie` retrievals record this in `summary.json["am01"]`.
 - **Fingerprint library.** For every planet, the clear reference plus
-  each mechanism of §2, matched to the same G395H peak-to-peak
+  each mechanism of §3, matched to the same G395H peak-to-peak
   (default 30% of clear), over 0.6–5.2 µm (`muting_fingerprints.py`).
   This is the figure that shows, for a given planet, what SOSS would see
   under each explanation of the same G395H spectrum.
 
-## 4. Figures
+## 5. Figures
 
 `plot_muting.py <muting dir>` writes PDFs (figures4astro style):
 
-- `muting_plane.pdf`: per planet, the equilibrium posterior in
-  (cloud-top pressure, μ at 1 mbar), the line μ = 3.8, and the highest
-  cloud top any condensate reaches at f_sed = 0.1 (grey shading to its
-  left: out of reach). Draws in the shaded region need a haze, an
-  f_sed below 0.1, or a higher μ.
-- `muting_population.pdf`:
-  - (a) B_μ from the eq and free retrievals against T_eq.
-  - (b) the cloud top an H2-rich envelope needs (median to the lenient
-    limit), with the f_sed = 0.1 condensate reach.
+- `muting_plane.pdf`: one panel per planet, using all equilibrium
+  posterior draws.
+  - The filled regions are the 68% and 95% posterior in
+    (log₁₀ P_top, log₁₀ Z/Z☉). The right axis gives μ at 1 mbar through
+    the pooled μ(log Z) relation.
+  - The solid and dashed lines are the condensate reach for f_sed = 0.1
+    and f_sed = 1.
+  - The grey region left of the solid line holds decks higher than any
+    condensate cloud with f_sed ≥ 0.1 can sit.
+  - The dotted line marks μ = 3.8.
+
+  A flat spectrum gives an L-shaped posterior. One arm is low Z with a
+  high deck; the other is high Z with any deck. The question is how much
+  of the low-Z arm lies in the grey region.
+- `muting_population.pdf`, against T_eq. The shaded band,
+  1/3 < B_μ < 3, is where the data do not constrain μ.
+  - (a) B_μ from the equilibrium and free retrievals. Rings mark planets
+    with ln B_eq/flat > 3.
+  - (b) B_μ of the equilibrium retrieval under three hypotheses for the
+    deck: any grey deck, a condensate cloud with f_sed ≥ 0.1, or a
+    condensate cloud with f_sed ≥ 1 (§2).
 - `muting_fingerprints.pdf` (with `--fingerprints`): the matched
   mechanisms per planet.
 
-## 5. μ from the existing retrievals
+## 6. μ from the existing retrievals
 
 B_μ is the posterior-to-prior odds of μ ≥ 3.8, the gas-dwarf threshold
 of Pagés Navarrete (2026). We quote it instead of a posterior median
@@ -202,7 +447,7 @@ f_sed ≤ 0.12 reaches it. GJ 9827 d, TOI-451 d and TOI-836 b are also out
 of condensate reach below ~56× solar. These four are where SOSS can best
 separate a haze (slope, chromatic scaling) from high μ (uniform scaling).
 
-## 6. Constraining the background gas in Patchwork II
+## 7. Constraining the background gas in Patchwork II
 
 **What G395H can do.** The background gas sets H and, for H2, the CIA
 continuum. Between bands, G395H's windows are set by H2 CIA in an
@@ -244,49 +489,94 @@ weak lever behind B_μ ≈ 1.
   constant refractive index). This is checked against the v7.0 source
   and must be re-checked after an upgrade.
 
-## 7. Running it
+## 8. Running it
 
-On Fir, after the scripts are pushed (CPU is enough for the fingerprints;
-one ~0.5 s forward model each, ~8 mechanisms × 41 grid points × 23
-planets):
+The condensate-only analysis (§2) and both figures in §5 use only the
+existing equilibrium posteriors. They need no new jobs. New jobs answer
+two questions those posteriors cannot:
+
+- **Patchy clouds.** A uniform deck can only clip the spectrum. When a
+  spectrum looks scaled, the current model can only explain it with high
+  μ, so the heavy-envelope Bayes factors may be inflated (Line &
+  Parmentier 2016).
+- **The background gas.** The current free retrieval fixes H₂-He as the
+  filler gas, so an inert heavy background cannot be represented.
+
+Jobs on Fir, in order of priority. All are GPU retrievals except job 4.
+The submitter refuses a planet that has a live job, so submit one wave,
+wait for its jobs to finish (`squeue -u $USER`), then submit the next.
+`SUFFIX` tells the submitter's skip check which output directory the
+wave writes.
+
+0. Update the code (`git status` first; move aside any file git refuses
+   to overwrite):
 
 ```bash
-cd ~/scratch && sbatch --account=def-ncowan --time=03:00:00 --cpus-per-task=4 --mem=32G \
-    --job-name=platon_fingerprints --output=%x_%j.out \
-    --wrap "~/bin/platon-python ~/aster/maiea/scripts/platon/muting_fingerprints.py --all"
+cd ~/aster/maiea && git status --short && git pull
 ```
 
-New retrieval waves, one wave at a time (the submitter refuses a planet
-with a live job, so a second wave waits for the first). `SUFFIX` tells the
-submitter's skip check which output directory the wave writes:
-
-```bash
-MODES=clr bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit
-```
+1. **Patchy clouds (essential).** Tests whether the heavy-envelope
+   Bayes factors survive when clouds may also scale the features.
 
 ```bash
 MODES=eq EXTRA="--clouds patchy" SUFFIX=_patchy bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit
 ```
 
+2. **Background gas (essential).** Centred-log-ratio retrieval with N2
+   and H2-He competing as the background gas.
+
+```bash
+MODES=clr bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit
+```
+
+3. **Na2S cloud (recommended).** A real condensate instead of a grey
+   deck. Na2S is the condensate the diagnosis needs. The run also
+   reports f_sed and the condensable mass the posterior implies.
+
 ```bash
 MODES=eq EXTRA="--clouds mie --mie-species Na2S" SUFFIX=_mieNa2S bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit
 ```
 
-```bash
-MODES=free EXTRA="--filler N2" SUFFIX=_bgN2 bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit
-```
-
-On the Mac, after copying `~/scratch/platon` back as one tarball:
+4. **Fingerprints (CPU; can run alongside the waves).** These are
+   forward models, not retrievals. They give the templates for the
+   scale-or-clip test and the `muting_fingerprints.pdf` figure.
 
 ```bash
-python scripts/platon/muting_diagnosis.py <platon root> -o <platon root>/muting --fingerprints <platon root>/fingerprints
+cd ~/scratch && sbatch --account=def-ncowan --time=03:00:00 --cpus-per-task=4 --mem=32G --job-name=platon_fingerprints --output=%x_%j.out --wrap "~/bin/platon-python ~/aster/maiea/scripts/platon/muting_fingerprints.py --all"
+```
+
+5. Optional: `MODES=free EXTRA="--filler N2" SUFFIX=_bgN2`, which
+   job 2 largely covers.
+
+Check that each wave's planets finished (`summary.json` present), then
+pack the new runs without the PLATON-only `result.pkl`:
+
+```bash
+cd ~/scratch && tar czf platon_muting.tar.gz --exclude=result.pkl platon/*/eq_patchy platon/*/clr platon/*/eq_mieNa2S platon/fingerprints
+```
+
+On the Mac:
+
+```bash
+scp wasi@login2.fir.alliancecan.ca:scratch/platon_muting.tar.gz ~/Patchwork_v17_products/platon_survey_2026-11-25/
 ```
 
 ```bash
-python scripts/platon/plot_muting.py <platon root>/muting --fingerprints <platon root>/fingerprints
+cd ~/Patchwork_v17_products/platon_survey_2026-11-25 && tar xzf platon_muting.tar.gz
 ```
 
-## 8. Caveats
+```bash
+python scripts/platon/muting_diagnosis.py ~/Patchwork_v17_products/platon_survey_2026-11-25/platon --fingerprints ~/Patchwork_v17_products/platon_survey_2026-11-25/platon/fingerprints
+```
+
+```bash
+python scripts/platon/plot_muting.py ~/Patchwork_v17_products/platon_survey_2026-11-25/platon/muting --fingerprints ~/Patchwork_v17_products/platon_survey_2026-11-25/platon/fingerprints
+```
+
+The diagnosis does not read the patchy, clr or Na2S runs yet. That will
+be added once their outputs exist.
+
+## 9. Caveats
 
 - The condensate reach is generous to clouds:
   - the shallowest base over the T–P bracket;
@@ -296,6 +586,10 @@ python scripts/platon/plot_muting.py <platon root>/muting --fingerprints <platon
     solar with K_zz ≥ 10¹⁰ in their microphysical model.
 
   "Plausible" here is an upper bound on how easy clouds are.
+- The condensate-only hypotheses treat a deck below 1 bar as clear
+  (G395H probes well above it), and use the pooled
+  P(μ ≥ 3.8 | log Z) rather than per-draw μ. The unrestricted B_μ
+  computed this way reproduces the draw-based value to about 10%.
 - The deck requirement comes from PLATON's grey deck. A real cloud with
   a finite scale height mutes somewhat higher than its 0.56-τ top.
 - μ is evaluated at 1 mbar. The eq μ–logZ relation used for the
@@ -309,10 +603,11 @@ python scripts/platon/plot_muting.py <platon root>/muting --fingerprints <platon
 - Benneke & Seager 2012, ApJ 753, 100
 - Benneke & Seager 2013, ApJ 778, 153
 - Benneke et al. 2024 (TOI-270 d)
-- Brande et al. 2024, ApJL 961, L23
+- Brande et al. 2024, ApJL 961, L23 (arXiv:2310.07714)
 - Constantinou et al. 2025, arXiv:2511.13830
 - Fortney 2005, MNRAS 364, 649
 - Gao & Benneke 2018, ApJ 863, 165
+- Gao, Marley & Ackerman 2018, ApJ 855, 86 (arXiv:1802.06241)
 - Guillot 2010, A&A 520, A27
 - Holmberg & Madhusudhan 2024 (TOI-270 d)
 - Jaziri, Drant & Turbet 2026, arXiv:2611.32950
@@ -322,9 +617,15 @@ python scripts/platon/plot_muting.py <platon root>/muting --fingerprints <platon
 - Line & Parmentier 2016, ApJ 820, 78
 - Morley et al. 2012, ApJ 756, 172
 - Morley et al. 2013, ApJ 775, 33 (arXiv:1305.4124)
+- Morley et al. 2015, ApJ 815, 110
 - Moses et al. 2013, ApJ 777, 34
+- Ohno & Okuzumi 2018, ApJ 859, 34 (arXiv:1804.05708)
 - Ohno et al. 2024, arXiv:2410.10186 (GJ 1214 b)
 - Pagés Navarrete 2026, arXiv:2609.34635
 - Rogers et al. 2026, arXiv:2601.14254
+- Saumon & Marley 2008, ApJ 689, 1327
+- Stephens et al. 2009, ApJ 702, 154
+- SPACE IV, TOI-6478 b, arXiv:2611.25230
+- LTT 9779 b NIRISS/NIRSpec, arXiv:2609.36206
 - Rosner 2000, *Transport Processes in Chemically Reacting Flow Systems*
 - Zhang et al. 2024, arXiv:2410.22398 (PLATON 6, CLR priors)

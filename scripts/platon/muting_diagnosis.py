@@ -48,6 +48,22 @@ only, so it runs on the Mac.
    clipping preferred) and the scale factor b. Only planets with
    detected features can say anything here.
 
+5. **If only condensate clouds are allowed, what mu do the data imply?**
+   For each f_sed floor in FSED_HYPOTHESES, the condensate reach
+   P_reach(log Z) is the highest cloud top any condensate reaches at that
+   metallicity (cloud_physics, favourable base and K_zz). The hypothesis
+   "the deck is a condensate cloud with f_sed >= f" excludes every deck
+   higher than P_reach (a deck deeper than 1 bar counts as clear). Applied
+   to the equilibrium posterior and prior alike, it gives
+   - B_cond = (posterior fraction kept) / (prior fraction kept), the
+     evidence ratio of the restricted model to the unrestricted grey deck;
+   - B_mu_cond, the Bayes factor for mu >= 3.8 within the restricted
+     model.
+   mu >= 3.8 is evaluated here through the pooled P(mu >= 3.8 | log Z) of
+   all equilibrium runs (C/O and T move mu little), for posterior and
+   prior alike; B_mu_any is the same calculation without the restriction,
+   to compare like with like.
+
 Writes muting_diagnosis.{csv,md,json}; the figures come from
 plot_muting.py.
 """
@@ -80,6 +96,11 @@ FSED_POPULATION = 0.1   # Brande et al. 2024 exo-Neptune population fit
 # log10 Z and PLATON's equilibrium mu at 1 mbar there (survey draws).
 Z_LADDER = ((0.0, 2.32), (1.0, 2.50))
 EQ_LOGZ_PRIOR = (-1.0, 3.0)
+EQ_LOGP_PRIOR = (-1.0, 8.0)   # log10 Pa, PLATON eq cloud-top prior
+FSED_HYPOTHESES = (1.0, 0.1)  # brown-dwarf-like and exo-Neptune population
+LOG_P_CLEAR = 5.0             # log10 Pa: a deck below 1 bar leaves G395H clear
+LOGZ_GRID = np.linspace(-1.0, 3.0, 17)
+N_SAVED = 3000                # posterior draws kept in the json for figures
 
 
 def draw_index(n, k=300):
@@ -137,6 +158,56 @@ def eq_prior_high_mu(planets):
     ok = np.isfinite(frac)
     frac = np.interp(centers, centers[ok], frac[ok])
     return float(frac.mean()), centers, frac, (lz, mu)
+
+
+def pooled_relations(zc, pooled):
+    """Median mu and P(mu >= MU_SPLIT) per log Z bin centre, pooled over
+    all equilibrium runs (the second is eq_prior_high_mu's frac)."""
+    lz, mu = pooled
+    half = 0.5 * (zc[1] - zc[0])
+    med = np.array([np.median(mu[np.abs(lz - c) <= half]) if
+                    np.sum(np.abs(lz - c) <= half) >= 5 else np.nan for c in zc])
+    ok = np.isfinite(med)
+    return np.interp(zc, zc[ok], med[ok])
+
+
+def reach_curve(d, f_sed, mu_of_z):
+    """log10 Pa of the highest condensate cloud top on LOGZ_GRID (best of
+    the condensates and K_zz), capped at LOG_P_CLEAR."""
+    out = []
+    for lz in LOGZ_GRID:
+        mu = float(mu_of_z(lz))
+        best = np.inf
+        for sp in CONDENSATES:
+            for kzz in cp.KZZ_SCAN_CGS:
+                top = cp.am01_cloud(sp, d["Teq_K"], d["mp_mearth"], d["rp_rearth"],
+                                    mu, float(lz), f_sed, kzz).P_top
+                if np.isfinite(top):
+                    best = min(best, top)
+        out.append(min(np.log10(best), LOG_P_CLEAR) if np.isfinite(best) else LOG_P_CLEAR)
+    return np.array(out)
+
+
+def deck_hypothesis(lz, lp, p_high_of_z, reach=None):
+    """B_cond and B_mu under "no deck higher than the condensate reach"
+    (reach=None: no restriction). lz, lp: posterior log Z and log10 P_top."""
+    lim = (np.interp(lz, LOGZ_GRID, reach) if reach is not None
+           else np.full(len(lz), -np.inf))
+    keep = lp >= lim
+    z = np.linspace(*EQ_LOGZ_PRIOR, 801)
+    lim_z = (np.interp(z, LOGZ_GRID, reach) if reach is not None
+             else np.full(len(z), EQ_LOGP_PRIOR[0]))
+    w = (EQ_LOGP_PRIOR[1] - np.clip(lim_z, *EQ_LOGP_PRIOR)) / np.ptp(EQ_LOGP_PRIOR)
+    f_prior = float(w.mean())
+    pi = float(np.sum(w * p_high_of_z(z)) / np.sum(w))
+    n = int(keep.sum())
+    if n == 0:
+        return {"B_cond": 0.0, "B_mu": np.nan, "P_highmu": np.nan,
+                "prior_highmu": pi, "n_kept": 0}
+    p = float(np.mean(p_high_of_z(lz[keep])))
+    return {"B_cond": float(keep.mean() / f_prior),
+            "B_mu": float(odds(p, n) / odds(pi, 1e6)),
+            "P_highmu": p, "prior_highmu": pi, "n_kept": n}
 
 
 def reweight_flat_inverse_mu(mu_post, mu_prior, mu_lo=2.30):
@@ -199,7 +270,10 @@ def cloud_test(lp_req, prior_top, d, mu_arm):
 
 
 def diagnose(planets):
-    pi_eq, *_ = eq_prior_high_mu(planets)
+    pi_eq, zc, frac, pooled = eq_prior_high_mu(planets)
+    mu_med = pooled_relations(zc, pooled)
+    mu_of_z = lambda z: np.interp(z, zc, mu_med)
+    p_high_of_z = lambda z: np.interp(z, zc, frac)
     prior_cache = {}
     rows, arrays = [], {}
     for pl in planets:
@@ -221,6 +295,25 @@ def diagnose(planets):
         idx = draw_index(len(s))
         arr = {"eq_mu": mu.tolist(),
                "eq_logP": s[idx, names.index("log_cloudtop_P")].tolist()}
+
+        # 5. B_mu when the deck may be only a condensate cloud
+        lz_all = s[:, names.index("logZ")]
+        lp_all = s[:, names.index("log_cloudtop_P")]
+        any_deck = deck_hypothesis(lz_all, lp_all, p_high_of_z)
+        r["B_mu_any"] = any_deck["B_mu"]
+        arr["reach_logZ"] = LOGZ_GRID.tolist()
+        for f_sed in FSED_HYPOTHESES:
+            reach = reach_curve(d, f_sed, mu_of_z)
+            h = deck_hypothesis(lz_all, lp_all, p_high_of_z, reach)
+            tag = f"fsed{f_sed:g}"
+            r[f"B_mu_cond_{tag}"] = h["B_mu"]
+            r[f"B_cond_{tag}"] = h["B_cond"]
+            r[f"P_highmu_cond_{tag}"] = h["P_highmu"]
+            r[f"prior_highmu_cond_{tag}"] = h["prior_highmu"]
+            arr[f"reach_logP_{tag}"] = reach.tolist()
+        sub = np.random.default_rng(3).choice(len(s), min(N_SAVED, len(s)), replace=False)
+        arr["eq_logZ_all"] = lz_all[sub].tolist()
+        arr["eq_logP_all"] = lp_all[sub].tolist()
 
         # 3. deck needed if H2-rich, and whether a condensate can make it
         lp_req, lp_typ, f_arm = deck_requirement(names, s)
@@ -385,7 +478,10 @@ def write_tables(rows, pi_eq, out):
             "best_condensate_typ", "fsed_crit_typ"] \
         + [f"fsed_typ_logZ{lz:g}" for lz, _ in Z_LADDER] \
         + [f"fsed_crit_{s}" for s in CONDENSATES] \
-        + [f"Kzz_best_{s}" for s in CONDENSATES]
+        + [f"Kzz_best_{s}" for s in CONDENSATES] \
+        + ["B_mu_any"] + [f"{k}_fsed{f:g}" for f in FSED_HYPOTHESES
+                          for k in ("B_mu_cond", "B_cond", "P_highmu_cond",
+                                    "prior_highmu_cond")]
     with open(out / "muting_diagnosis.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(cols + ["mu_free_p16", "mu_free_p50", "mu_free_p84",
@@ -426,6 +522,23 @@ def write_tables(rows, pi_eq, out):
         n_no = sum(not np.isfinite(r.get(f"fsed_typ_logZ{lz:g}", np.nan)) for r in deckable)
         lines.append(f"\nAt {10 ** lz:g}x solar no condensate reaches the median deck "
                      f"for {n_no} of {len(deckable)} planets (any f_sed >= 1e-3).")
+    lines += [
+        "\n## If the deck can only be a condensate cloud\n",
+        "B_mu for mu >= 3.8 within the equilibrium model when no deck may sit "
+        "higher than the condensate reach for f_sed >= f (decks below "
+        f"{10 ** (LOG_P_CLEAR - 5):g} bar count as clear). B_cond: evidence ratio of that "
+        "restricted model to the unrestricted grey deck (< 1/3: the data need a "
+        "deck higher than any condensate cloud). B_mu (any deck) uses the same "
+        "pooled P(mu >= 3.8 | log Z) as the restricted columns.\n",
+        "| planet | Teq | B_mu any deck | "
+        + " | ".join(f"B_mu, f_sed ≥ {f:g} | B_cond, f_sed ≥ {f:g}" for f in FSED_HYPOTHESES)
+        + " |",
+        "|---|---|---|" + "---|---|" * len(FSED_HYPOTHESES)]
+    for r in sorted(rows, key=lambda r: r["Teq_K"]):
+        lines.append(
+            f"| {r['planet']} | {r['Teq_K']:.0f} | {r['B_mu_any']:.2f} | "
+            + " | ".join(f"{r[f'B_mu_cond_fsed{f:g}']:.2f} | {r[f'B_cond_fsed{f:g}']:.2f}"
+                         for f in FSED_HYPOTHESES) + " |")
     (out / "muting_diagnosis.md").write_text("\n".join(lines) + "\n")
 
 
@@ -443,9 +556,13 @@ def main():
     if args.fingerprints:
         fingerprint_tests(args.fingerprints, rows)
     write_tables(rows, pi_eq, out)
+    pi_eq_, zc, frac, pooled = eq_prior_high_mu(planets)
     (out / "muting_diagnosis.json").write_text(json.dumps(
         {"mu_split": MU_SPLIT, "logZ_h2_rich": LOGZ_H2_RICH,
-         "eq_prior_highmu": pi_eq, "rows": rows, "arrays": arrays},
+         "eq_prior_highmu": pi_eq, "fsed_hypotheses": list(FSED_HYPOTHESES),
+         "log_p_clear": LOG_P_CLEAR,
+         "pooled_logZ": zc.tolist(), "pooled_mu_median": pooled_relations(zc, pooled).tolist(),
+         "pooled_p_highmu": frac.tolist(), "rows": rows, "arrays": arrays},
         default=lambda o: None if isinstance(o, float) and not np.isfinite(o) else o))
     print(f"-> {out}")
 

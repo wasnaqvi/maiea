@@ -1,0 +1,19 @@
+# Apptainer image for photochem_grid.py: Photochem (Wogan et al. 2025) is
+# distributed on conda-forge only, and the Alliance asks that conda live in
+# a container rather than on the clusters. Built by setup_photochem_fir.sh.
+Bootstrap: docker
+From: condaforge/miniforge3:24.11.3-0
+
+%post
+    mamba create -y -p /opt/env -c conda-forge python=3.12 photochem=0.9.3 numpy scipy matplotlib astroquery beautifulsoup4 h5py pyyaml
+    mamba clean -a -y
+
+%environment
+    export PATH=/opt/env/bin:$PATH
+    export PYTHONNOUSERSITE=1
+
+%test
+    /opt/env/bin/python -c "import photochem; from photochem.extensions import EvoAtmosphereGasGiant; print(photochem.__version__)"
+
+%labels
+    Purpose Patchwork photochemistry (photochem 0.9.3, Wogan et al. 2025)
