@@ -210,6 +210,36 @@ def deck_hypothesis(lz, lp, p_high_of_z, reach=None):
             "P_highmu": p, "prior_highmu": pi, "n_kept": n}
 
 
+def cond_by_logz(lz, lp, reach, z_grid=None, half=0.25, min_n=50):
+    """B_cond at each metallicity: the condensate-only deck hypothesis
+    tested at fixed log Z, against the reach at that same log Z.
+
+    Within |log Z - z| <= half, B_cond(z) = (posterior fraction of decks at
+    or below the reach) / (prior fraction), the ratio of the conditional
+    evidences p(D | cloud, z) / p(D | any deck, z) under the uniform
+    log P_top prior. Unlike a deck "needed" quoted as one quantile of the
+    pooled H2-rich posterior, it compares the deck each metallicity allows
+    with the cloud that metallicity can make, and does not depend on where
+    the prior's upper edge sits. Also returns the deepest deck allowed
+    (97.5th percentile, log10 Pa) per z. nan where fewer than min_n
+    posterior draws fall in the bin (the data exclude that metallicity
+    whatever the deck)."""
+    z_grid = LOGZ_GRID if z_grid is None else np.asarray(z_grid, float)
+    B, deep = [], []
+    for z in z_grid:
+        sel = np.abs(lz - z) <= half
+        if sel.sum() < min_n:
+            B.append(np.nan)
+            deep.append(np.nan)
+            continue
+        lim = float(np.interp(z, LOGZ_GRID, reach))
+        f_prior = (EQ_LOGP_PRIOR[1] - np.clip(lim, *EQ_LOGP_PRIOR)) / np.ptp(EQ_LOGP_PRIOR)
+        f_post = float(np.mean(lp[sel] >= lim))
+        B.append(f_post / f_prior if f_prior > 0 else np.nan)
+        deep.append(float(np.percentile(lp[sel], DECK_QUANTILE)))
+    return np.array(B), np.array(deep)
+
+
 def reweight_flat_inverse_mu(mu_post, mu_prior, mu_lo=2.30):
     """Importance weights taking the run's mu prior to one flat in 1/mu on
     [1/mu_max, 1/mu_lo]; returns weights and the effective sample size."""
@@ -311,6 +341,11 @@ def diagnose(planets):
             r[f"P_highmu_cond_{tag}"] = h["P_highmu"]
             r[f"prior_highmu_cond_{tag}"] = h["prior_highmu"]
             arr[f"reach_logP_{tag}"] = reach.tolist()
+            Bz, deep_z = cond_by_logz(lz_all, lp_all, reach)
+            arr[f"B_cond_by_logZ_{tag}"] = Bz.tolist()
+            arr["deck_deepest_by_logZ"] = deep_z.tolist()
+            for z_l in (0.0, 1.0, 1.75):
+                r[f"B_cond_{tag}_logZ{z_l:g}"] = float(Bz[np.argmin(np.abs(LOGZ_GRID - z_l))])
         sub = np.random.default_rng(3).choice(len(s), min(N_SAVED, len(s)), replace=False)
         arr["eq_logZ_all"] = lz_all[sub].tolist()
         arr["eq_logP_all"] = lp_all[sub].tolist()

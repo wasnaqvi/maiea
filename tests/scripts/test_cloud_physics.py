@@ -36,6 +36,31 @@ def test_mie_rayleigh_limit():
     assert cp.mie_qext(m, x) == pytest.approx(rayleigh, rel=1e-3)
 
 
+def test_mass_extinction_bounded_for_vanishing_particles():
+    """Below the Q_ext table the lookup must follow the Rayleigh limit: per
+    unit mass, absorption tends to a constant and scattering to zero. The
+    table used to hold Q at its first x, so kappa grew as 1/r and a cloud
+    of 1e-27 m 'particles' became opaque at the top of the atmosphere."""
+    m, rho, lam = 2.0 + 0.01j, 2000.0, 4e-6
+    k = [cp.mass_extinction(r, np.log(2.0), rho, m, lam) for r in (1e-9, 1e-12, 1e-20)]
+    assert k[2] == pytest.approx(k[1], rel=0.05)
+    assert k[2] < 10.0 * k[0]
+    assert cp.QEXT(1.5 + 0j, np.array([1e-6]))[0] < 1e-20
+
+
+def test_settling_slope_is_the_fall_speed_law():
+    """Where even the smallest particle falls faster than the mixing, the
+    bisection stops at its floor; alpha must still be the local slope of the
+    fall-speed law (1 free-molecular to 2 Stokes), not ln(v / w) / ln 1.1."""
+    g = cp.gravity(GJ1214B["mp_mearth"], GJ1214B["rp_rearth"])
+    P = np.array([1e-4, 1e-2, 1.0, 1e2, 1e4])  # Pa
+    T = np.full_like(P, 600.0)
+    r_w, alpha = cp.settling_radius(np.full_like(P, 1e-9), P, T, 2.3, g, 2000.0)
+    assert np.all((alpha > 0.9) & (alpha < 2.1))
+    r_g, _, _ = cp.am01_radius(0.1, 1e6, P, T, 2.3, g, 2000.0, np.log(2.0))
+    assert np.all(r_g > 1e-13)
+
+
 # --- condensation --------------------------------------------------------
 
 @pytest.mark.parametrize("species,T_morley", [

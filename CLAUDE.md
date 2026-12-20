@@ -786,10 +786,11 @@ bash ~/aster/maiea/scripts/platon/submit_platon_survey.sh --submit   # every pla
   - `cloud_physics.py`: pure numpy. Ackerman & Marley clouds, Mie,
     Morley+2012 condensation curves, Guillot T–P.
   - `muting_diagnosis.py <root> -o <root>/muting [--fingerprints <dir>]`:
-    Mac, a few minutes. The Bayes factor B_μ for μ ≥ 3.8 (posterior odds
+    Mac, ~40 min wall (7 min CPU). The Bayes factor B_μ for μ ≥ 3.8 (posterior odds
     over prior odds; formal definitions in §2 of the doc), the deck an
-    H2-rich envelope needs, condensate reach with the 1×/10×/56× solar
-    ladder, the scale-or-clip and per-segment (chromatic) template
+    H2-rich envelope needs, condensate reach, B_cond(Z) (is a cloud alone
+    enough at each metallicity; the old 1×/10×/56× median-deck ladder
+    was prior-driven), the scale-or-clip and per-segment (chromatic) template
     tests, and B_μ when the deck may only be a condensate cloud with
     f_sed ≥ 0.1 or ≥ 1 (truncating the existing eq posterior and prior; no
     new runs). f_sed is a hypothesis, not a constant: brown dwarfs need

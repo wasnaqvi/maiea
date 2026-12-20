@@ -282,7 +282,19 @@ class _QextTable:
         key = complex(m)
         if key not in self._cache:
             self._cache[key] = mie_qext(key, self.x)
-        return np.interp(np.log(x), np.log(self.x), self._cache[key])
+        x = np.asarray(x, float)
+        q = np.interp(np.log(x), np.log(self.x), self._cache[key])
+        # Below the table, the Rayleigh limit (Q ~ x for absorbing, ~ x^4 for
+        # pure scatterers). Clamping to Q(x_min) instead made the extinction
+        # per unit mass grow as 1/r for vanishing particles.
+        small = x < self.x[0]
+        if np.any(small):
+            mc = complex(key.real, abs(key.imag))
+            a = (mc ** 2 - 1) / (mc ** 2 + 2)
+            xs = x[small]
+            q = np.where(small, 0.0, q)
+            q[small] = 8.0 / 3.0 * xs ** 4 * abs(a) ** 2 + 4.0 * xs * a.imag
+        return q
 
 
 QEXT = _QextTable()
@@ -316,7 +328,13 @@ def settling_radius(w, P, T, mu, g, rho_p):
         hi = np.where(fast, mid, hi)
         lo = np.where(fast, lo, mid)
     r_w = np.exp(0.5 * (lo + hi))
-    alpha = np.log(fall_speed(1.1 * r_w, P, T, mu, g, rho_p) / w) / np.log(1.1)
+    # The slope of the fall-speed law at r_w. Measured against w itself it
+    # is only right when r_w solves v = w; where even the smallest radius
+    # falls faster than the mixing (bisection pinned at the floor) it gave
+    # alpha ~ 100 and AM01's exp(-(alpha + 6) ln^2 sigma / 2) then shrank
+    # r_g to 1e-27 m.
+    alpha = (np.log(fall_speed(1.1 * r_w, P, T, mu, g, rho_p)
+                    / fall_speed(r_w, P, T, mu, g, rho_p)) / np.log(1.1))
     return r_w, alpha
 
 

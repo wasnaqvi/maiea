@@ -29,22 +29,30 @@ Tools are in `scripts/platon/`: `cloud_physics.py`, `muting_diagnosis.py`,
   - Heavy envelope preferred (B_μ > 3 in both retrievals): TOI-1231 b
     (17 / 9), TOI-836 b, GJ 9827 d, GJ 1214 b.
   - H2-rich preferred: LTT 3780 c (0.14 / 0.21).
-- **Condensate clouds can mute an H2-rich envelope, but only a
-  metal-rich one.** For each planet, take the median cloud top that an
-  H2-rich solution of its spectrum needs:
-  - At solar metallicity, no condensate reaches it for 11 of 23 planets
-    at any f_sed ≥ 10⁻³.
-  - At 10× solar, 4 of 23 still fail (TOI-776 c, GJ 9827 d, TOI-451 d,
-    TOI-836 b).
-  - At 56× solar, a condensate reaches it for all 23. For the 11
-    planets that solar metallicity cannot serve, it is Na2S with
-    f_sed = 0.12–0.29, close to the population value f_sed ≈ 0.1
-    (Brande et al. 2024).
+- **Whether a condensate cloud can mute an H2-rich envelope depends on
+  f_sed, not on metallicity** (corrected 2026-12-19; see the box below).
+  Tested at each metallicity with B_cond(Z) (§2), 19-planet paper sample:
+  - f_sed ≥ 0.1: the cloud fits at solar metallicity for 12 of the 14
+    featureless planets. GJ 9827 d needs ≳ 6× and TOI-776 c ≳ 18× solar.
+  - f_sed ≥ 1: the cloud fits 9 of the 14 at no metallicity up to 56×
+    solar (GJ 1214 b, GJ 3090 b, GJ 9827 d, HIP 9618 b, TOI-1468 c,
+    TOI-451 d, TOI-776 b and c, TOI-836 c), only above ~180× solar.
+  - Between 1× and 56× solar, metals move the f_sed ≥ 1 cloud top by
+    less than a decade, while the deck the spectra allow moves up
+    (stronger bands form higher).
 
-  PLATON's equilibrium μ is already 3.45 at 56× solar. So clouds and
-  high μ are not opposite answers: **both point to a metal-enriched
-  envelope.** A *solar* envelope can stay flat only with a photochemical
-  haze, and a haze has its own tests (§3, §4).
+  > **Correction (2026-12-19).** The earlier answer here, "condensate
+  > clouds can mute an H2-rich envelope, but only a metal-rich one" (11
+  > of 23 fail at 1× solar, 4 at 10×, none at 56×), compared the reach
+  > with the *median* cloud top of the whole H2-rich branch. Those cloud
+  > tops run up to the prior's edge at 10⁻⁶ bar, so the median sat
+  > halfway to the prior edge and measured the prior; it also pooled all
+  > log Z ≤ 1.75. B_cond(Z) replaces it. The same day, two bugs in
+  > cloud_physics.py were fixed (Q_ext clamped below its table, so
+  > κ ∝ 1/r for vanishing particles; and the settling-law slope taken
+  > against w when the bisection hit its floor, collapsing r_g to
+  > 10⁻²⁷ m). They put TOI-451 c's f_sed = 0.1 reach at 10⁻¹¹ bar and
+  > changed nothing else in the results.
 
 - **Whether a flat spectrum means a heavy envelope depends on how high
   the aerosols may sit.** We counted the planets with B_μ > 3 for
@@ -67,8 +75,7 @@ Tools are in `scripts/platon/`: `cloud_physics.py`, `muting_diagnosis.py`,
     spectra need a cloud more lofted than f_sed = 1, a haze, or a high μ.
   - No planet disfavours f_sed ≥ 0.1. That floor is the value invoked
     for flat Neptune-class spectra (§2), so G395H alone cannot exclude
-    an H₂-rich envelope with lofted clouds. What it does establish is
-    that such clouds need f_sed ≲ 0.1–1 and ≥ 10–56× solar.
+    an H₂-rich envelope, of solar composition, under lofted clouds.
 
 ## 2. Definitions
 
@@ -106,8 +113,18 @@ log Z ≤ 1.75, i.e. ≤ 56× solar. At log Z = 1.75, PLATON's equilibrium
 chemistry gives a median μ at 1 mbar of 3.45, so the branch lies below
 the 3.8 threshold.
 
-**Required cloud top.** These quantities are computed within the
-H₂-rich branch:
+**Cloud test at fixed metallicity, B_cond(Z).** Within 0.25 dex of log
+Z, the posterior fraction of decks at or below the condensate reach at
+that Z, divided by the prior fraction (uniform log P_top on
+[10⁻⁶, 10³] bar). It is the evidence ratio p(D | cloud, Z) / p(D | any
+deck, Z); < 1/3 excludes the cloud at that metallicity. nan where fewer
+than 50 draws fall in the bin. `cond_by_logz` in muting_diagnosis.py;
+stored as `B_cond_fsed{f}_logZ{0,1,1.75}` (rows) and
+`B_cond_by_logZ_fsed{f}`, `deck_deepest_by_logZ` (arrays).
+
+**Required cloud top** (kept in the table, superseded by B_cond(Z) for
+any conclusion: the branch's cloud tops reach the prior edge, so the
+median is prior-driven). Computed within the H₂-rich branch:
 - **Typical requirement:** the median of log₁₀ P_top.
 - **Lenient requirement:** the 97.5th percentile of log₁₀ P_top, which
   is the deepest deck still consistent with the data.
@@ -364,8 +381,9 @@ is why this is a Patchwork II measurement.
   - K_zz scanned from 10⁶ to 10¹¹ cm² s⁻¹;
   - Mie extinction at 4 µm;
   - the cloud top placed at slant τ = 0.56.
-- Repeating this at 1×, 10× and 56× solar gives the ladder in §1. A
-  cloud needs condensable mass, and that mass is metals.
+- Repeating this at 1×, 10× and 56× solar gave the old ladder (now
+  superseded): it compared the reach with a prior-driven median deck.
+  The per-metallicity test is B_cond(Z) (§2).
 
 Validation of the cloud model:
 - Condensation temperatures at 1 bar and solar metallicity reproduce

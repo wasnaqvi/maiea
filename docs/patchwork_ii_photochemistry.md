@@ -194,3 +194,23 @@ python scripts/platon/plot_photochem.py <copy of photochem> --png-to /tmp/previe
 - **A grid, not a retrieval.** ΔBIC is between the best members of two
   families on a coarse grid. A |ΔBIC| near 6 should be read as "not
   distinguished".
+- **One opacity for every metallicity.** κ_IR = 0.01 cm²/g (rising with
+  pressure below 1 bar) at every log Z, so 100–1000× solar profiles are
+  too cool at depth. That κ ∝ P law is itself a choice: with a constant κ
+  the T_int = 300 K profile of TOI-270 d is 1561 K at 100 bar instead of
+  2008 K.
+- **TOI-270 d, checked 2026-12-19.** The −12.2 (clear) preference is not
+  a numerical error: the grid's equilibrium χ² (56.0 with a deck) matches
+  the PLATON equilibrium retrieval (57.0). But it is fragile and partly
+  unphysical:
+  - In the 100× solar pair, one channel (4.29 µm, a 3.2σ point under
+    equilibrium) gives 7.7 of the Δχ² = 10.2.
+  - The winning model (T_int 300 K, K_zz 1e9) quenches CH4/CO/CO2 at
+    1140–1300 K, 12–22 bar. Glein et al. (2025, arXiv:2504.09752) infer
+    that the observed CO2/CH4 froze out at ~900–1100 K. So the model
+    carries 3.5% CO, which the published spectra do not show.
+  - Its χ² (47.3) equals the free retrieval's (47.2): it is the same
+    weak CO2 hint (ln B 1.2), not new evidence.
+  - UV off changes nothing: this is quenching, not photolysis.
+  - T_int 100 and 300 K lie inside the 60–450 K range of self-consistent
+    sub-Neptune grids (Kumar et al. 2026, arXiv:2601.18769).
