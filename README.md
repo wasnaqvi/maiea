@@ -13,6 +13,9 @@ It is not an oracle. ASTER runs real codes (TauREx, juliet, exoTEDRF), so it is
 exactly as right as they are, and as the planet name you gave it. Check the
 numbers. ASTER would.
 
+It will also, if you ask, email you on the day a JWST observation goes
+public. It never emails you on its own.
+
 ## Getting it running
 
 ```bash
@@ -41,17 +44,6 @@ GROQ_API_KEY=your_groq_api_key_here
 # ASTER_LLM_MODEL=...            # defaults: openai/gpt-oss-120b, llama3.2:latest
 # OLLAMA_HOST=http://localhost:11434
 ```
-
-## The quieter half
-
-ASTER began as [emipanek/aster](https://github.com/emipanek/aster). This copy
-grew a second, quieter half: Patchwork, which turns raw JWST NIRSpec/G395H time
-series of sub-Neptunes into transmission spectra. It lives on a cluster rather
-than a laptop, and its runbook is
-[`scripts/patchwork/CAMPAIGN.md`](scripts/patchwork/CAMPAIGN.md).
-
-ASTER will also, if you ask, email you on the day a JWST observation goes
-public. It never emails you on its own.
 
 ## If it helped
 
