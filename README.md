@@ -1,81 +1,61 @@
 <img width="434" height="363" alt="logo_no_background (1)" src="https://github.com/user-attachments/assets/0e6f11dd-0f08-4200-a8de-5823a97c7fdd" />
 
-# ASTER - **Agentic Science Toolkit for Exoplanet Research**
+# ASTER
 
-This is the refactored version of ASTER using the `orchestral-ai` package from PyPI.
+*Agentic Science Toolkit for Exoplanet Research*
 
-## Key Changes
+ASTER is an assistant you can talk to about exoplanets. Ask for a planet's
+parameters, the JWST observations of it, a forward model or a retrieval, and it
+picks the tool for the job and does the work in `workspace/`, where you can
+read over its shoulder.
 
-1. **Uses orchestral-ai package** - Instead of local orchestral/ directory
-2. **CamelCase tool names** - All tools follow Python class naming conventions
-3. **Improved base_directory handling** - Using StateField pattern
-4. **Lazy imports** - Faster startup time
-5. **Cleaner architecture** - Separated concerns and better organization
+It is not an oracle. ASTER runs real codes (TauREx, juliet, exoTEDRF), so it is
+exactly as right as they are, and as the planet name you gave it. Check the
+numbers. ASTER would.
 
-## Installation
+## Getting it running
 
 ```bash
-git clone https://github.com/emipanek/aster.git
-cd ./aster
+git clone https://github.com/wasnaqvi/maiea.git
+cd maiea
 pip install -r requirements.txt
-```
-You also need to configure a .env txt file with your API keys.
-
-## Structure
-
-```
-new_aster/
-├── tools/              # All ASTER-specific tools
-│   ├── __init__.py
-│   ├── taurex_tools.py       # Taurex simulation tools
-│   ├── exoplanet_tools.py    # NASA Archive tools
-│   └── data_tools.py         # Data download and processing
-├── run_app.py          # Main application entry point
-└── requirements.txt    # Dependencies
+python download_linelists.py    # opacities for TauREx; once, and it takes a while
+python run_aster.py             # then open http://localhost:8000
 ```
 
-## Usage
+## Choosing a model
 
-By default, ASTER is configured to use Ollama locally so you can try the app without OpenAI API billing:
+ASTER talks to OpenAI (`gpt-4.1-mini`) unless told otherwise. It needs one
+line in a `.env` file next to `run_aster.py`:
 
 ```bash
-ollama pull llama3.2
-python run_aster.py
-```
-
-Optional `.env` settings:
-
-```bash
-ASTER_LLM_PROVIDER=ollama
-ASTER_LLM_MODEL=llama3.2:latest
-# OLLAMA_HOST=http://localhost:11434
-```
-
-To use OpenAI instead, set:
-
-```bash
-ASTER_LLM_PROVIDER=openai
 OPENAI_API_KEY=your_openai_api_key_here
 ```
 
-To use Groq instead, set:
+Groq and a local Ollama work too. Small local models tend to reach for the
+wrong tool and make up its arguments, so be patient with them.
 
 ```bash
-ASTER_LLM_PROVIDER=groq
-ASTER_LLM_MODEL=openai/gpt-oss-120b
+ASTER_LLM_PROVIDER=groq          # or ollama
 GROQ_API_KEY=your_groq_api_key_here
-# GROQ_BASE_URL=https://api.groq.com/openai/v1
-# GROQ_TEMPERATURE=0.2
-# GROQ_TOOL_RETRIES=3
+# ASTER_LLM_MODEL=...            # defaults: openai/gpt-oss-120b, llama3.2:latest
+# OLLAMA_HOST=http://localhost:11434
 ```
 
-```bash
-python run_aster.py
-```
+## The quieter half
 
-## Citations
+ASTER began as [emipanek/aster](https://github.com/emipanek/aster). This copy
+grew a second, quieter half: Patchwork, which turns raw JWST NIRSpec/G395H time
+series of sub-Neptunes into transmission spectra. It lives on a cluster rather
+than a laptop, and its runbook is
+[`scripts/patchwork/CAMPAIGN.md`](scripts/patchwork/CAMPAIGN.md).
 
-If you use ASTER in your research, please cite:
+ASTER will also, if you ask, email you on the day a JWST observation goes
+public. It never emails you on its own.
+
+## If it helped
+
+Please cite ASTER, and the framework it stands on:
 
 - [ASTER: Agentic Science Toolkit for Exoplanet Research (Panek et al., 2026)](https://arxiv.org/abs/2603.26953)
 
@@ -104,7 +84,7 @@ If you use ASTER in your research, please cite:
 }
 ```
 
-Other applications of Orchestral-AI to science are detailed here: 
+Orchestral has other lives in science, too:
 
 - [HEPTAPOD: Orchestrating High Energy Physics Workflows Towards Autonomous Agency (Menzo et al., 2025)](https://arxiv.org/abs/2512.15867)
 - [Agentic Diagrammatica: Towards Autonomous Symbolic Computation in High Energy Physics (Menzo et al., 2026)](https://arxiv.org/abs/2603.26990)
